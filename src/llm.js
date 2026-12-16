@@ -1,10 +1,14 @@
 // کلاینت سازگار با OpenAI (OpenAI / AvalAI / Ollama / vLLM). همه‌ی مصرف توکن ثبت می‌شود.
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { config, hasAI } from './config.js';
 import { q, toVec } from './db.js';
 
 const isReasoning = m => /^(gpt-5|gpt-6|o\d)/.test(m);
 const noEffort = new Set();
+
+// زمینه‌ی هر درخواست: مدیر سقف روزانه ندارد و فقط هشدار می‌گیرد ({ admin, overLimit })
+export const reqCtx = new AsyncLocalStorage();
 
 export class AIError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
 
@@ -35,7 +39,11 @@ async function logUsage(kind, model, u) {
 // خروجی JSON با schema سخت‌گیرانه (بدون حدس‌زدن قالب)
 export async function chatJSON({ model, system, user, schema, maxTokens = 400, kind = 'chat' }) {
   if (!hasAI()) throw new AIError('کلید API تنظیم نشده است', 401);
-  if (config.dailyTokenLimit > 0 && (await tokensToday()) >= config.dailyTokenLimit) throw new AIError('سقف مصرف روزانه‌ی توکن پر شده است', 429);
+  if (config.dailyTokenLimit > 0 && (await tokensToday()) >= config.dailyTokenLimit) {
+    const ctx = reqCtx.getStore();
+    if (ctx?.admin) ctx.overLimit = true; // مدیر: بدون محدودیت، فقط هشدار
+    else throw new AIError('سقف مصرف روزانه‌ی توکن پر شده است', 429);
+  }
   const body = {
     model,
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],

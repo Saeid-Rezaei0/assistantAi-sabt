@@ -10,6 +10,18 @@ const V = config.voice;
 export const VOICES = ['marin', 'cedar', 'coral', 'nova', 'sage', 'shimmer', 'alloy', 'ash', 'ballad', 'echo', 'fable', 'onyx', 'verse'];
 export const VOICE_LABELS = { marin: 'مارین (زن، طبیعی‌ترین)', cedar: 'سیدار (مرد، طبیعی‌ترین)', coral: 'کورال (زن، گرم)', nova: 'نوا (زن، روشن)', sage: 'سیج (زن، آرام)', shimmer: 'شیمر (زن، نرم)', alloy: 'آلوی (خنثی)', ash: 'اَش (مرد)', ballad: 'بالاد (مرد، نرم)', echo: 'اکو (مرد)', fable: 'فیبل (مرد، روایی)', onyx: 'اونیکس (مرد، بم)', verse: 'ورس (مرد، پرانرژی)' };
 export const voiceApiOn = () => V.engine === 'api' && (!!config.ai.apiKey || !!V.baseUrl);
+// صدای پیش‌فرض همه‌ی کاربران را مدیر تعیین می‌کند (در جدول meta ذخیره می‌شود؛ «browser» یعنی صدای رایگان مرورگر)
+let defVoice = null;
+export async function getDefaultVoice() {
+  if (defVoice) return defVoice;
+  const v = (await q("SELECT value FROM meta WHERE key='tts_voice'").catch(() => ({ rows: [] }))).rows[0]?.value;
+  return (defVoice = VOICES.includes(v) || v === "browser" ? v : V.ttsVoice);
+}
+export async function setDefaultVoice(v) {
+  if (!VOICES.includes(v) && v !== "browser") throw new Error("صدای نامعتبر");
+  await q("INSERT INTO meta(key, value) VALUES ('tts_voice', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [v]);
+  defVoice = v;
+}
 const base = () => V.baseUrl || config.ai.baseUrl;
 const auth = () => (config.ai.apiKey ? { Authorization: `Bearer ${config.ai.apiKey}` } : {});
 
@@ -42,7 +54,9 @@ export const voiceRouter = express.Router();
 
 // محدودیت نرخ جدا (هر پاسخ چند جمله‌ی صوتی دارد)
 const hits = new Map();
-voiceRouter.use((req, res, next) => {
+const isAdmin = async req => !config.auth.enabled || (await currentUser(req).catch(() => null))?.role === 'admin';
+voiceRouter.use(async (req, res, next) => {
+  if (await isAdmin(req)) return next(); // مدیر محدودیت نرخ ندارد
   const k = req.ip, now = Date.now();
   const h = (hits.get(k) || []).filter(t => now - t < 60e3);
   if (h.length >= 120) return res.status(429).json({ error: 'تعداد درخواست‌های صوتی زیاد است.' });
@@ -55,17 +69,18 @@ voiceRouter.use((req, res, next) => voiceApiOn() ? next() : res.status(503).json
 voiceRouter.get('/tts', async (req, res) => {
   const text = speakable(req.query.t).slice(0, 700);
   if (!text) return res.status(400).json({ error: 'متن خالی است' });
-  const voice = VOICES.includes(req.query.v) ? req.query.v : V.ttsVoice;
+  // فقط مدیر می‌تواند صداهای دیگر را بشنود (برای انتخاب)؛ بقیه همیشه صدای تعیین‌شده‌ی مدیر را می‌شنوند
+  const u = await currentUser(req), userId = u?.id ?? null, def = await getDefaultVoice();
+  const voice = VOICES.includes(req.query.v) && (!config.auth.enabled || u?.role === 'admin') ? req.query.v : VOICES.includes(def) ? def : V.ttsVoice;
   const instr = /gpt-4o/.test(V.ttsModel) ? V.ttsInstructions : '';
   const hash = crypto.createHash('sha1').update([V.ttsModel, voice, instr, text].join('|')).digest('hex');
-  const userId = (await currentUser(req))?.id ?? null;
   try {
     const hit = (await q('UPDATE tts_cache SET hits = hits + 1 WHERE hash=$1 RETURNING audio, mime', [hash])).rows[0];
     if (hit) {
       await logVoice('tts', V.ttsModel, { chars: text.length, cached: true, userId });
       return res.set({ 'Content-Type': hit.mime, 'Cache-Control': 'private, max-age=86400', 'X-Cache': 'hit' }).send(hit.audio);
     }
-    if (V.ttsDailyChars > 0 && (await today(`SELECT COALESCE(sum(chars),0)::int AS v FROM voice_log WHERE kind='tts' AND NOT cached AND at >= date_trunc('day', now())`)) >= V.ttsDailyChars)
+    if (V.ttsDailyChars > 0 && u?.role !== 'admin' && config.auth.enabled && (await today(`SELECT COALESCE(sum(chars),0)::int AS v FROM voice_log WHERE kind='tts' AND NOT cached AND at >= date_trunc('day', now())`)) >= V.ttsDailyChars)
       return res.status(429).json({ error: 'سقف روزانه‌ی خواندن صوتی پر شده است' });
     const body = { model: V.ttsModel, voice, input: text, response_format: 'mp3' };
     if (instr) body.instructions = instr;
@@ -95,7 +110,7 @@ voiceRouter.post('/stt', express.raw({ type: 'audio/*', limit: '4mb' }), async (
   const seconds = Math.min(Math.max(Number(req.headers['x-duration']) || 0, 0), 120);
   const userId = (await currentUser(req))?.id ?? null;
   try {
-    if (V.sttDailySeconds > 0 && (await today(`SELECT COALESCE(sum(seconds),0)::real AS v FROM voice_log WHERE kind='stt' AND at >= date_trunc('day', now())`)) >= V.sttDailySeconds)
+    if (V.sttDailySeconds > 0 && !(await isAdmin(req)) && (await today(`SELECT COALESCE(sum(seconds),0)::real AS v FROM voice_log WHERE kind='stt' AND at >= date_trunc('day', now())`)) >= V.sttDailySeconds)
       return res.status(429).json({ error: 'سقف روزانه‌ی تشخیص گفتار پر شده است' });
     const fd = new FormData();
     fd.append('file', new Blob([req.body], { type: mime }), `speech.${EXT[mime]}`);

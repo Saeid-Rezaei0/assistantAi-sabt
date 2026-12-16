@@ -157,6 +157,8 @@ async function ask(question, { t = tab, voice = false } = {}) {
   msg.classList.remove('pending');
   wait.replaceChildren();
   render(r, wait, t);
+  // هشدار مصرف (فقط برای مدیر؛ مانع پاسخ نیست)
+  if (r.notice) { const n = document.createElement('div'); n.className = 'notice'; n.setAttribute('role', 'status'); n.textContent = '⚠️ ' + r.notice; wait.append(n); }
   addSayBtn(wait, r);
   if (['case', 'cases', 'overview', 'multi', 'rag'].includes(r.type)) msg.classList.add('wide');
   // پاسخ «نوشته» می‌شود و صفحه همراه آخرین خط پایین می‌رود
@@ -505,9 +507,18 @@ function initVoiceSettings() {
     $('sttSel').prepend(new Option('هوش مصنوعی (دقیق‌تر)', 'api'));
   }
   const pick = (el, key, def) => { el.value = store.get(key, def); if (!el.value) el.value = def; el.onchange = () => store.set(key, el.value); };
-  pick($('voiceSel'), 'voice', v?.api ? v.voice : 'browser');
-  // پیش‌شنود: با انتخاب هر صدا یک جمله‌ی نمونه پخش می‌شود
-  $('voiceSel').addEventListener('change', () => { if (!voiceOn) speak('سلام، من دستیار ثبت اسناد هستم. مهلت اعتراض به رأی هیئت، دو ماه از تاریخ انتشار آگهی است.'); });
+  // صدای دستیار را مدیر برای همه تعیین می‌کند؛ کاربران عادی همان صدا را می‌شنوند و فقط می‌بینند
+  const vs = $('voiceSel');
+  vs.value = v?.api ? v.voice : 'browser'; if (!vs.value) vs.value = 'browser';
+  if (v?.canPick) {
+    vs.title = 'صدای انتخاب‌شده برای همه‌ی کاربران پیش‌فرض می‌شود';
+    vs.addEventListener('change', async () => {
+      const r = await fetch('/api/admin/voice', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice: vs.value }) }).catch(() => null);
+      if (r?.ok) v.voice = vs.value; else { vs.value = v.voice; return note('ذخیره‌ی صدای پیش‌فرض انجام نشد.'); }
+      if (!voiceOn) speak('سلام، من دستیار ثبت اسناد هستم. مهلت اعتراض به رأی هیئت، دو ماه از تاریخ انتشار آگهی است.'); // پیش‌شنود
+    });
+  } else { vs.disabled = true; vs.title = 'صدای دستیار را مدیر سامانه تعیین کرده است'; }
+  $('voiceHint').textContent = v?.canPick ? '(پیش‌فرض همه‌ی کاربران)' : '(تعیین‌شده توسط مدیر)';
   pick($('sttSel'), 'stt', v?.api ? 'api' : 'browser');
   pick($('rateSel'), 'rate', '1');
   $('bargeChk').checked = store.get('barge', '1') === '1';

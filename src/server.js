@@ -9,11 +9,11 @@ import { loadSections, getSection, allSections } from './sources.js';
 import { loadVocab } from './rag/search.js';
 import { loadCases, overview, getCase } from './cases/store.js';
 import { ask } from './assistant.js';
-import { tokensToday } from './llm.js';
+import { tokensToday, reqCtx } from './llm.js';
 import { METHODS } from './rag/search.js';
 import { STEPS, STANDARD_FLOW } from './cases/steps.js';
 import { citation } from './sources.js';
-import { voiceRouter, voiceApiOn, voiceToday, VOICES, VOICE_LABELS } from './voice.js';
+import { voiceRouter, voiceApiOn, voiceToday, VOICES, VOICE_LABELS, getDefaultVoice, setDefaultVoice } from './voice.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -44,6 +44,13 @@ app.get('/admin.html', async (req, res, next) => {
   if (config.auth.enabled && (await currentUser(req))?.role !== 'admin') return res.redirect('/');
   next();
 });
+// تعیین صدای پیش‌فرض برای همه (فقط مدیر؛ adminRouter پیش از این مسیر نقش را بررسی کرده است)
+app.put('/api/admin/voice', async (req, res) => {
+  if (config.auth.enabled && (await currentUser(req))?.role !== 'admin') return res.status(403).json({ error: 'دسترسی ندارید' });
+  try { await setDefaultVoice(String(req.body?.voice || '')); } catch (e) { return res.status(400).json({ error: e.message }); }
+  console.log('[voice] default voice set to', req.body.voice);
+  res.json({ ok: true, voice: req.body.voice });
+});
 app.use('/api/voice', voiceRouter); // گفتار به متن و متن به گفتار (فقط برای کاربر واردشده)
 // محدودیت نرخ مسیرهای ورود (جدا از شمارش تلاش ناموفق)
 function authLimit(req, res, next) {
@@ -55,7 +62,9 @@ function authLimit(req, res, next) {
 
 // محدودیت نرخ ساده برای API پرسش
 const hits = new Map();
-function rateLimit(req, res, next) {
+const fa = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+async function rateLimit(req, res, next) {
+  if (config.auth.enabled && (await currentUser(req).catch(() => null))?.role === 'admin') return next(); // مدیر محدودیت نرخ ندارد
   const k = req.ip, now = Date.now();
   const h = (hits.get(k) || []).filter(t => now - t < 60e3);
   if (h.length >= 40) return res.status(429).json({ error: 'تعداد درخواست‌ها زیاد است؛ یک دقیقه صبر کنید.' });
@@ -67,7 +76,14 @@ app.post('/api/ask', rateLimit, async (req, res) => {
   if (!['law', 'cases'].includes(assistant)) return res.status(400).json({ error: 'دستیار نامعتبر' });
   if (typeof question !== 'string' || !question.trim()) return res.status(400).json({ error: 'سؤال خالی است' });
   try {
-    const r = await ask({ assistant, question, prev: typeof prev === 'string' ? prev.slice(0, 300) : '', mode: METHODS.includes(mode) ? mode : 'hybrid', userId: (await currentUser(req))?.id ?? null });
+    const u = await currentUser(req), ctx = { admin: !config.auth.enabled || u?.role === 'admin', overLimit: false };
+    const r = await reqCtx.run(ctx, () => ask({ assistant, question, prev: typeof prev === 'string' ? prev.slice(0, 300) : '', mode: METHODS.includes(mode) ? mode : 'hybrid', userId: u?.id ?? null }));
+    // مدیر: سقف روزانه مانع نمی‌شود؛ فقط یک پیام هشدار همراه پاسخ می‌آید
+    if (ctx.admin && config.dailyTokenLimit > 0) {
+      const used = await tokensToday(), pct = Math.round(used / config.dailyTokenLimit * 100);
+      if (ctx.overLimit || pct >= 100) r.notice = `سقف مصرف روزانه‌ی توکن پر شده است (مصرف امروز ${fa(used.toLocaleString('en'))} از ${fa(config.dailyTokenLimit.toLocaleString('en'))} توکن)؛ کاربران عادی تا فردا پاسخ هوشمند نمی‌گیرند. برای مدیر محدودیتی اعمال نمی‌شود.`;
+      else if (pct >= 80) r.notice = `${fa(pct)}٪ از سقف مصرف روزانه‌ی توکن مصرف شده است.`;
+    }
     if (process.env.NODE_ENV === 'production') delete r.debug;
     res.json(r);
   } catch (e) {
@@ -98,7 +114,7 @@ app.get('/api/meta', async (req, res) => {
   res.json({
     ai: hasAI(), auth: config.auth.enabled, user: u ? { name: u.name, role: u.role, phone: u.phone.slice(0, 4) + '•••' + u.phone.slice(-4) } : null, model: config.ai.answerModel, embedModel: config.ai.embedModel, index: idx, docs, methods: METHODS,
     cases: loadCases().cases.length, sections: allSections().length,
-    voice: { api: voiceApiOn(), tts: config.voice.ttsModel, stt: config.voice.sttModel, voice: config.voice.ttsVoice, voices: VOICES.map(v => ({ id: v, label: VOICE_LABELS[v] })) },
+    voice: { api: voiceApiOn(), tts: config.voice.ttsModel, stt: config.voice.sttModel, voice: await getDefaultVoice(), canPick: !config.auth.enabled || u?.role === 'admin', voices: VOICES.map(v => ({ id: v, label: VOICE_LABELS[v] })) },
     steps: Object.fromEntries(Object.entries(STEPS).map(([k, v]) => [k, { label: v.label, short: v.short, phase: v.phase }])), flow: STANDARD_FLOW,
   });
 });
@@ -133,7 +149,7 @@ async function start() {
   if (config.auth.enabled && !(await hasUsers())) console.warn('[auth] هیچ کاربری تعریف نشده: ADMIN_PHONE و ADMIN_NATIONAL_ID (و در صورت تمایل ADMIN_PASSWORD) را در .env بگذارید.');
   console.log(`[auth] ${config.auth.enabled ? 'ورود فعال' : 'ورود خاموش (AUTH=off)'} | پیامک: ${config.auth.smsDev ? 'آزمایشی (کد در لاگ)' : config.auth.faraz.apiKey ? 'فراز اس‌ام‌اس' : 'تنظیم نشده'}`);
   console.log(`[index] ${idx.chunks} chunks, ${idx.vectors} vectors | cases: ${cs.cases.length} | AI: ${hasAI() ? config.ai.answerModel + ' @ ' + config.ai.baseUrl : 'off (set OPENAI_API_KEY)'}`);
-  console.log(`[voice] ${voiceApiOn() ? `API: ${config.voice.sttModel} + ${config.voice.ttsModel} (${config.voice.ttsVoice})` : 'مرورگر (رایگان)'}`);
+  console.log(`[voice] ${voiceApiOn() ? `API: ${config.voice.sttModel} + ${config.voice.ttsModel} (${await getDefaultVoice()})` : 'مرورگر (رایگان)'}`);
   app.listen(config.port, () => console.log(`[server] http://localhost:${config.port}`));
 }
 start().catch(e => { console.error('[startup]', e); process.exit(1); });
