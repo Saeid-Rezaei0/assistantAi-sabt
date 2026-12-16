@@ -123,7 +123,9 @@ body.t-cases .msg.me .b{background:linear-gradient(135deg,#0d9488,#0f766e)}
 .badge{font-size:11.5px;color:var(--muted);background:var(--soft);padding:3px 9px;border-radius:999px;display:inline-flex;gap:5px;align-items:center}
 .badge.green{color:var(--good-text);background:#e8f6ea}
 .badge.amber{color:#8a5a00;background:#fff4db}
-.ref{all:unset;cursor:pointer;font-size:11.8px;color:#3730a3;background:#eef2ff;padding:2px 9px;border-radius:999px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;line-height:1.9}
+/* برچسب منبع: کوتاه = یک خط؛ عنوان بلند در کادر می‌شکند و هرگز بیرون نمی‌زند */
+.ref{all:unset;box-sizing:border-box;cursor:pointer;font-size:11.8px;color:#3730a3;background:#eef2ff;padding:2px 9px;border-radius:12px;white-space:normal;overflow-wrap:anywhere;text-align:start;display:inline-block;max-width:100%;line-height:1.9}
+.ref .m{margin-inline-start:4px}
 .ref:hover{background:#e0e7ff}
 .ref:focus-visible{outline:2px solid var(--c1)}
 .ref .m{font-size:10px;color:#6366f1}
@@ -174,7 +176,7 @@ body.t-cases .msg.me .b{background:linear-gradient(135deg,#0d9488,#0f766e)}
 .status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--soft);color:#334155}
 .status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--st,#94a3b8)}
 .checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.check{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff}
+.check{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff}
 .check .ic{grid-row:span 2;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700;margin-top:2px}
 .check.ok .ic{background:var(--good)}.check.warn .ic{background:var(--warning);color:#0b0b0b}.check.fail .ic{background:var(--critical)}.check.info .ic{background:#94a3b8}
 .check .t{font-weight:700;font-size:13.8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -204,7 +206,11 @@ details.casebox>summary{cursor:pointer;font-weight:700;font-size:14px;padding:4p
 .tip{position:fixed;z-index:50;pointer-events:none;background:#0f172a;color:#fff;font-size:12.3px;line-height:1.8;padding:7px 11px;border-radius:10px;box-shadow:0 10px 24px -8px rgba(0,0,0,.4);max-width:300px;opacity:0;transition:opacity .12s}
 .tip.on{opacity:1}
 .tip b{font-weight:700}
-.twocol{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.twocol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+/* محافظ کلی پاسخ‌ها: هیچ ستون گرید/فلکسی به خاطر محتوای بلند از کادر پاسخ پهن‌تر نمی‌شود */
+.msg .b{max-width:100%}
+.msg .b :is(.kpis,.twocol,.checks,.check,.items,.grid,.case-head,.meta,.opts,.cites,.legend)>*{min-width:0}
+.msg .b :is(img,svg,video,canvas){max-width:100%}
 .tbl-wrap{overflow:auto;max-height:360px;border:1px solid var(--line);border-radius:12px;margin-top:8px}
 table.tbl{width:100%;border-collapse:collapse;font-size:12.8px}
 .tbl th{position:sticky;top:0;background:#f8fafc;text-align:right;font-weight:700;color:#334155;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}

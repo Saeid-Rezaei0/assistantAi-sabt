@@ -60,11 +60,14 @@ function barPath(x, y, w, hgt, r, dir) {
   if (dir === 'left') return `M${x + w},${y}H${x + r}Q${x},${y} ${x},${y + r}V${y + hgt - r}Q${x},${y + hgt} ${x + r},${y + hgt}H${x + w}Z`;
   return `M${x},${y + hgt}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + hgt}Z`;
 }
+// پهنای نمودار به اندازه‌ی کادر پاسخ: در گوشی نمودار کوچک‌نمایی نمی‌شود و نوشته‌ها خوانا می‌مانند
+export const chartW = () => { const log = document.querySelector(".log:not([hidden])"); return Math.round(Math.min(680, Math.max(300, (log?.clientWidth || 680) - 72))); };
 const niceMax = v => { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); const m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; };
 
 // ---------- میله‌ای افقی (از راست رشد می‌کند) ----------
 export function hbar(rows, { label, value, tipLines, unit = '', refLines = [], onClick, color = SERIES[0], colorOf, labelW = 170, ariaLabel = '' } = {}) {
-  const W = 680, rowH = 28, barH = 14, top = refLines.length ? 22 : 6, axisH = 22;
+  const W = chartW(), rowH = 28, barH = 14, top = refLines.length ? 22 : 6, axisH = 22;
+  labelW = Math.min(labelW, Math.round(W * 0.36));
   const H = top + rows.length * rowH + axisH;
   const x0 = W - labelW - 8, xMin = 46;
   const max = niceMax(Math.max(1, ...rows.map(value), ...refLines.map(r => r.value)));
@@ -79,7 +82,7 @@ export function hbar(rows, { label, value, tipLines, unit = '', refLines = [], o
   rows.forEach((r, i) => {
     const y = top + i * rowH, v = value(r), x = sx(Math.max(0, v));
     const g = s('g', { class: 'row' });
-    g.append(s('text', { x: W - 2, y: y + rowH / 2 + 4, 'text-anchor': 'end' }, trunc(label(r), 26)));
+    g.append(s('text', { x: W - 2, y: y + rowH / 2 + 4, 'text-anchor': 'end' }, trunc(label(r), Math.round(labelW / 6.4))));
     if (v > 0) g.append(s('path', { class: 'mk', d: barPath(x, y + (rowH - barH) / 2, x0 - x, barH, 4, 'left'), fill: colorOf ? colorOf(r) : color }));
     g.append(s('text', { x: x - 5, y: y + rowH / 2 + 4, 'text-anchor': 'end', class: 'val' }, fa(v) + (unit ? ' ' + unit : '')));
     const hit = s('rect', { class: 'hit', x: 0, y, width: W, height: rowH });
@@ -98,7 +101,7 @@ const trunc = (t, n) => (t = String(t ?? ''), t.length > n ? t.slice(0, n - 1) +
 
 // ---------- ستونی (برای زمان: قدیمی‌تر سمت راست) ----------
 export function columns(data, { unit = '', ariaLabel = '' } = {}) {
-  const W = 680, H = 200, top = 18, bottom = 28, left = 8, right = 34;
+  const W = chartW(), H = 200, top = 18, bottom = 28, left = 8, right = 34;
   const max = niceMax(Math.max(1, ...data.map(d => d.value)));
   const n = data.length, band = (W - left - right) / Math.max(n, 1), bw = Math.min(24, band * 0.6);
   const sy = v => H - bottom - (v / max) * (H - top - bottom);
@@ -112,7 +115,7 @@ export function columns(data, { unit = '', ariaLabel = '' } = {}) {
     const cx = W - right - band * (i + 0.5), y = sy(d.value);
     if (d.value > 0) svg.append(s('path', { class: 'mk', d: barPath(cx - bw / 2, y, bw, H - bottom - y, 4, 'top'), fill: SERIES[0] }));
     svg.append(s('text', { x: cx, y: y - 5, 'text-anchor': 'middle', class: 'val' }, fa(d.value)));
-    svg.append(s('text', { x: cx, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, d.label));
+    if (band >= 44 || i % Math.ceil(44 / band) === 0) svg.append(s('text', { x: cx, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, d.label)); // برچسب‌ها روی هم نیفتند
     const hit = s('rect', { class: 'hit', x: cx - band / 2, y: top, width: band, height: H - top - bottom });
     bindTip(hit, [`${d.label}: ${fa(d.value)} ${unit}`]);
     svg.append(hit);
@@ -123,7 +126,7 @@ export function columns(data, { unit = '', ariaLabel = '' } = {}) {
 // ---------- نوار بخش‌بندی‌شده (یک کل، چند جزء) + راهنما ----------
 export function segmented(parts, { ariaLabel = '' } = {}) {
   const total = parts.reduce((a, p) => a + p.value, 0) || 1;
-  const W = 680, H = 28, gap = 2;
+  const W = chartW(), H = 28, gap = 2;
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': ariaLabel });
   let x = W;
   parts.forEach((p, i) => {
@@ -150,7 +153,7 @@ export function segmented(parts, { ariaLabel = '' } = {}) {
 export function lifeline(timeline, { refs = [], bands = [], ariaLabel = '' } = {}) {
   const dated = timeline.filter(t => t.date), undated = timeline.filter(t => !t.date);
   const rows = [...dated, ...undated];
-  const W = 680, rowH = 30, top = refs.length ? 26 : 12, bottom = 30, labelW = 150, left = 28;
+  const W = chartW(), rowH = 30, top = refs.length ? 26 : 12, bottom = 30, labelW = Math.min(150, Math.round(W * 0.36)), left = 28;
   const H = top + rows.length * rowH + bottom;
   const minT = Math.min(...dated.map(t => t.date.ts), ...refs.map(r => r.ts), ...bands.map(b => b.from));
   const maxT = Math.max(...dated.map(t => t.date.ts), ...refs.map(r => r.ts), ...bands.map(b => b.to));
@@ -166,7 +169,7 @@ export function lifeline(timeline, { refs = [], bands = [], ariaLabel = '' } = {
     svg.append(s('text', { x: (x1 + x2) / 2, y: H - bottom + 2 + 26, 'text-anchor': 'middle', style: 'font-size:10.5px;fill:#1757ac' }, b.label));
   }
   // شبکه‌ی عمودی و تیک‌های تاریخ
-  const ticks = 5;
+  const ticks = W < 520 ? 2 : 5; // در گوشی تاریخ‌های محور روی هم نیفتند
   for (let i = 0; i <= ticks; i++) {
     const ts = minT + span * i / ticks, x = sx(ts);
     svg.append(s('line', { x1: x, x2: x, y1: top - 4, y2: H - bottom, stroke: 'var(--grid)' }));
@@ -177,7 +180,7 @@ export function lifeline(timeline, { refs = [], bands = [], ariaLabel = '' } = {
   rows.forEach((t, i) => {
     const y = top + i * rowH + rowH / 2;
     svg.append(s('line', { x1: xL, x2: xR, y1: y, y2: y, stroke: '#f1f3f7' }));
-    svg.append(s('text', { x: W - 2, y: y + 4, 'text-anchor': 'end', style: 'fill:#334155' }, fa(t.order) + '. ' + trunc(t.short || t.label, 20)));
+    svg.append(s('text', { x: W - 2, y: y + 4, 'text-anchor': 'end', style: 'fill:#334155' }, fa(t.order) + '. ' + trunc(t.short || t.label, Math.round(labelW / 7.2))));
   });
   // خط‌های مرجع (مثلاً سقف ۶ ماه)
   for (const r of refs) {

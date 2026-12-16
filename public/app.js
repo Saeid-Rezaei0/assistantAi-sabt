@@ -1,5 +1,5 @@
 // رابط کاربری دو دستیار: گفتگوی متنی و صوتی، نمایش گرافیکی پاسخ‌ها
-import { fa, hbar, columns, segmented, lifeline, table, SERIES, jDate } from './charts.js?v=2';
+import { fa, hbar, columns, segmented, lifeline, table, SERIES, jDate } from './charts.js?v=3';
 
 const $ = id => document.getElementById(id);
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
