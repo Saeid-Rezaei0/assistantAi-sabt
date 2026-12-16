@@ -1,0 +1,49 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16          # PostgreSQL 16 + افزونه‌ی pgvector (pg_trgm هم داخل خود PostgreSQL هست)
+    container_name: sabt-assistant-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sabt}
+      POSTGRES_DB: ${POSTGRES_DB:-sabt_assistant}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sabt_dev_pass}
+    volumes:
+      - sabt_assistant_pg:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55433}:5432"   # فقط روی خود سیستم
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt: [no-new-privileges:true]
+
+  app:
+    build: .
+    container_name: sabt-assistant
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3010
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-3010}:3010"
+    volumes:
+      - ./data/source:/app/data/source:ro   # اسناد و اکسل؛ با تغییر فایل، خودکار دوباره ایندکس می‌شود
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  sabt_assistant_pg:

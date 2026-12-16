@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b2f5e" />
+    <meta
+      name="description"
+      content="ورود امن به سامانه ثبت اسناد و املاک کشور"
+    />
+    <link rel="icon" href="favicon.svg"><title>ورود امن — سامانه ثبت اسناد</title>
+    <link rel="stylesheet" href="login.css?v=3" />
+  </head>
+  <body class="login">
+    <main class="auth-layout" aria-label="ورود به سامانه ثبت اسناد">
+      <section class="login-card" aria-label="ورود به سامانه ثبت اسناد">
+        <header class="brand">
+          <span class="logo" aria-hidden="true">
+            <svg
+              viewBox="0 0 48 48"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M24 8v30M18 39h12M11 15h26M24 12 13 15m11-3 11 3" />
+              <path
+                d="m13 15-5 10a5.5 5.5 0 0 0 10 0l-5-10Zm22 0-5 10a5.5 5.5 0 0 0 10 0l-5-10Z"
+              />
+              <path d="M8 27c2.2 2.1 8.8 2.1 11 0m9 0c2.2 2.1 8.8 2.1 11 0" />
+            </svg>
+          </span>
+          <div class="brand-text">
+            <b>سامانه ثبت اسناد</b>
+            <small>· سازمان ثبت اسناد و املاک کشور</small>
+          </div>
+          <span class="official-badge"
+            ><i aria-hidden="true"></i> درگاه رسمی</span
+          >
+        </header>
+
+        <div class="divider" aria-hidden="true"></div>
+
+        <div class="login-content">
+          <div class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span> درگاه یکپارچه
+            خدمات ثبتی
+          </div>
+
+          <div
+            class="step-progress"
+            id="stepProgress"
+            data-current="1"
+            aria-label="مرحله اول از دو مرحله"
+          >
+            <div class="progress-step" data-step="1">
+              <span class="progress-number">۱</span>
+              <span>احراز هویت</span>
+            </div>
+            <div class="progress-line" aria-hidden="true"><span></span></div>
+            <div class="progress-step" data-step="2">
+              <span class="progress-number">۲</span>
+              <span>روش ورود</span>
+            </div>
+          </div>
+
+          <!-- گام ۱: شماره همراه + کد ملی -->
+          <form id="step1" class="lg-form" novalidate>
+            <div class="form-intro">
+              <h1 id="page-title">
+                به  دستیار هوش مصنوعی  سامانه ثبت اسناد خوش آمدید
+              </h1>
+              <p class="muted small">
+                برای ورود امن، اطلاعات هویتی خود را وارد کنید.
+              </p>
+            </div>
+
+            <label for="phone">شماره همراه</label>
+            <div class="field-shell">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="6.5" y="2.8" width="11" height="18.4" rx="2.4" />
+                <path d="M10 6h4m-3 12h2" />
+              </svg>
+              <input
+                class="field ltr"
+                id="phone"
+                type="tel"
+                inputmode="numeric"
+                autocomplete="tel"
+                placeholder="۰۹۱۲۳۴۵۶۷۸۹"
+                maxlength="11"
+                required
+                autofocus
+              />
+            </div>
+
+            <label for="nid">کد ملی</label>
+            <div class="field-shell">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                <circle cx="8" cy="11" r="2" />
+                <path d="M5.5 16c.7-1.7 4.3-1.7 5 0M13 10h5m-5 3h5m-5 3h3" />
+              </svg>
+              <input
+                class="field ltr"
+                id="nid"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                placeholder="۱۰ رقم کد ملی"
+                maxlength="10"
+                required
+              />
+            </div>
+
+            <button class="btn" type="submit">
+              <span>ادامه</span>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M19 12H5m7 7-7-7 7-7" />
+              </svg>
+            </button>
+          </form>
+
+          <!-- گام ۲: انتخاب روش ورود -->
+          <div id="step2" class="lg-form" hidden>
+            <h1>روش ورود را انتخاب کنید</h1>
+            <p class="muted small" id="who"></p>
+
+            <div class="seg" role="tablist" aria-label="روش ورود">
+              <button
+                type="button"
+                role="tab"
+                data-m="otp"
+                aria-selected="true"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="5" y="3" width="14" height="18" rx="2.5" />
+                  <path d="M8 7h8m-8 4h8m-8 4h4" />
+                </svg>
+                <span>کد پیامکی</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-m="password"
+                aria-selected="false"
+                id="pwTab"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="4" y="10" width="16" height="11" rx="2.2" />
+                  <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" />
+                </svg>
+                <span>رمز عبور</span>
+              </button>
+            </div>
+
+            <form id="otpForm" class="lg-form" novalidate>
+              <button class="btn ghost" type="button" id="sendOtp">
+                <span>ارسال کد به شماره همراه</span>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M22 2 11 13" />
+                  <path d="m22 2-7 20-4-9-9-4 20-7Z" />
+                </svg>
+              </button>
+              <div id="otpBox" class="otp-box" hidden>
+                <label for="code">کد پنج‌رقمی پیامک‌شده</label>
+                <input
+                  class="field ltr code"
+                  id="code"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="5"
+                  placeholder="•••••"
+                />
+                <div class="muted small timer" id="timer"></div>
+                <button class="btn" type="submit">
+                  <span>ورود به سامانه</span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M19 12H5m7 7-7-7 7-7" />
+                  </svg>
+                </button>
+                <button class="link" type="button" id="resend" hidden>
+                  ارسال مجدد کد
+                </button>
+              </div>
+            </form>
+
+            <form id="pwForm" class="lg-form" hidden novalidate>
+              <label for="pw">رمز عبور</label>
+              <div class="pw-wrap">
+                <input
+                  class="field"
+                  id="pw"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="رمز عبور خود را وارد کنید"
+                />
+                <button
+                  type="button"
+                  class="pw-toggle"
+                  id="pwToggle"
+                  aria-label="نمایش رمز"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
+              <button class="btn" type="submit">
+                <span>ورود به سامانه</span
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M19 12H5m7 7-7-7 7-7" />
+                </svg>
+              </button>
+            </form>
+
+            <button class="link back-link" type="button" id="back">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 12h14m-7-7 7 7-7 7" />
+              </svg>
+              تغییر شماره یا کد ملی
+            </button>
+          </div>
+
+          <p id="err" class="err" role="alert" aria-live="polite"></p>
+          <p id="note" class="muted small note" aria-live="polite"></p>
+        </div>
+
+        <div class="secure-note">
+          <span class="secure-icon" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="4" y="10" width="16" height="10" rx="2" />
+              <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2" />
+            </svg>
+          </span>
+          <span
+            >اتصال امن <i aria-hidden="true"></i> اطلاعات شما محرمانه است</span
+          >
+        </div>
+      </section>
+
+      <aside class="visual-panel" aria-label="معرفی خدمات سامانه">
+        <div class="panel-pattern" aria-hidden="true"></div>
+        <div class="panel-orb panel-orb-one" aria-hidden="true"></div>
+        <div class="panel-orb panel-orb-two" aria-hidden="true"></div>
+
+        <div class="panel-topline">
+          <span class="panel-mark" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M12 3 19 6v5c0 4.5-2.9 7.7-7 10-4.1-2.3-7-5.5-7-10V6l7-3Z"
+              />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </span>
+          <span>درگاه یکپارچه خدمات ثبتی</span>
+          <span class="panel-live"><i></i> آنلاین</span>
+        </div>
+
+        <div class="panel-copy">
+          <p class="panel-kicker">سازمان ثبت اسناد و املاک کشور</p>
+          <h3>
+            دستیار هوش مصنوعی<br /><em>سازمان ثبت اسناد و املاک کشور </em>
+          </h3>
+          <p class="panel-description">
+            با یک ورود امن، به خدمات الکترونیکی ثبت اسناد و املاک
+          </p>
+        </div>
+
+        <div class="visual-art" aria-hidden="true">
+          <div class="art-halo"></div>
+          <div class="art-ring art-ring-outer"></div>
+          <div class="art-ring art-ring-inner"></div>
+          <svg class="court-illustration" viewBox="0 0 360 270" fill="none">
+            <defs>
+              <linearGradient
+                id="goldStroke"
+                x1="63"
+                y1="40"
+                x2="291"
+                y2="237"
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop stop-color="#f3dda9" />
+                <stop offset=".52" stop-color="#c9a45e" />
+                <stop offset="1" stop-color="#8e713f" />
+              </linearGradient>
+              <linearGradient
+                id="buildingFill"
+                x1="180"
+                y1="72"
+                x2="180"
+                y2="226"
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop stop-color="#fff" stop-opacity=".13" />
+                <stop offset="1" stop-color="#fff" stop-opacity=".025" />
+              </linearGradient>
+            </defs>
+            <circle
+              cx="180"
+              cy="135"
+              r="115"
+              stroke="white"
+              stroke-opacity=".15"
+            />
+            <circle
+              cx="180"
+              cy="135"
+              r="102"
+              stroke="url(#goldStroke)"
+              stroke-opacity=".78"
+              stroke-width="1.2"
+              stroke-dasharray="2 6"
+            />
+            <path
+              d="m96 105 84-48 84 48-84 31-84-31Z"
+              fill="url(#buildingFill)"
+              stroke="url(#goldStroke)"
+              stroke-width="2"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M91 109h178M101 116h158"
+              stroke="url(#goldStroke)"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+            <path
+              d="M111 120v82m34-82v82m70-82v82m34-82v82"
+              stroke="white"
+              stroke-opacity=".8"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+            <path
+              d="M107 126h8m26 0h8m-8 0v4m-30 0v-4m26 0v4m42-4h10m-10 0v4m36-4h10m-10 0v4m36-4h8m-8 0v4m-30-4v4"
+              stroke="#e8d19b"
+              stroke-opacity=".8"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
+            <path
+              d="M158 202v-43c0-12 10-22 22-22s22 10 22 22v43"
+              fill="white"
+              fill-opacity=".045"
+              stroke="url(#goldStroke)"
+              stroke-width="1.7"
+            />
+            <path
+              d="M97 207h166m-176 10h186m-195 9h204"
+              stroke="url(#goldStroke)"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+            <path
+              d="M180 51v-8m-4 4h8"
+              stroke="#ead39b"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+            <circle cx="180" cy="43" r="2" fill="#ead39b" />
+            <path
+              d="M74 136h-7m219 0h7M180 250v-7"
+              stroke="white"
+              stroke-opacity=".38"
+              stroke-linecap="round"
+            />
+          </svg>
+
+          <div class="art-chip art-chip-one">
+            <span class="chip-icon" aria-hidden="true"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="4" y="10" width="16" height="10" rx="2" />
+                <path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg
+            ></span>
+            <span><b>ورود امن</b><small>حفاظت از اطلاعات</small></span>
+          </div>
+          <div class="art-chip art-chip-two">
+            <span class="chip-check" aria-hidden="true"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m5 12 4 4L19 6" /></svg
+            ></span>
+            <span><b>تأیید هویت</b><small>با کد ملی و همراه</small></span>
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          <span class="footer-seal" aria-hidden="true"
+            ><svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M12 3 19 6v5c0 4.5-2.9 7.7-7 10-4.1-2.3-7-5.5-7-10V6l7-3Z"
+              />
+              <path d="m9 12 2 2 4-4" /></svg
+          ></span>
+          <span>همراه مطمئن خدمات ثبتی شما</span>
+          <span class="footer-dash" aria-hidden="true"></span>
+          <span class="panel-footer-note">سریع · ساده · امن</span>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="login-foot">
+      <span>© سازمان ثبت اسناد و املاک کشور</span>
+      <i aria-hidden="true"></i>
+      <span>تمامی حقوق محفوظ است</span>
+    </footer>
+
+    <!-- پیام موفقیت ورود -->
+    <div id="ok" class="success-ov" hidden>
+      <div class="success-box">
+        <svg class="success-check" viewBox="0 0 52 52" aria-hidden="true">
+          <circle cx="26" cy="26" r="24" />
+          <path d="M15 27l8 8 14-16" />
+        </svg>
+        <h2>ورود موفق</h2>
+        <p>در حال انتقال به سامانه…</p>
+      </div>
+    </div>
+
+    <script src="login.js?v=3"></script>
+  </body>
+</html>

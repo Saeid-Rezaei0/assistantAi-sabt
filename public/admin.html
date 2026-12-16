@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.svg"><title>مدیریت کاربران — دستیار ثبت اسناد</title>
+<link rel="stylesheet" href="app.css?v=10">
+</head>
+<body class="admin">
+<header class="top">
+  <div class="bar">
+    <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zM14 3v5h5"/></svg></span><div><b>مدیریت کاربران</b><small>ورود با شماره همراه + کد ملی، سپس کد پیامکی یا رمز</small></div></div>
+    <div class="acts">
+      <a class="chip" href="/">بازگشت به دستیار</a>
+      <button class="iconbtn" id="logoutBtn" type="button" title="خروج" aria-label="خروج"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main class="adm">
+  <div class="adm-bar">
+    <h1>کاربران <small class="muted small" id="count"></small></h1>
+    <input class="field" id="search" type="search" placeholder="جستجو: نام، شماره همراه، کد ملی">
+    <!-- <button class="btn ghost" id="smsTest" type="button">آزمایش پیامک</button> -->
+    <button class="btn" id="addBtn" type="button">+ کاربر جدید</button>
+  </div>
+  <p class="err" id="err" role="alert"></p>
+  <div class="card-s tbl-wrap">
+    <table class="utbl">
+      <thead><tr><th>نام</th><th>شماره همراه</th><th>کد ملی</th><th>نقش</th><th>وضعیت</th><th>رمز</th><th class="hide-sm">آخرین ورود</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
+
+<div class="modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+  <div class="box">
+    <header><h3 id="dlgTitle">کاربر جدید</h3><button class="iconbtn" type="button" id="dlgClose" aria-label="بستن">✕</button></header>
+    <form class="uform" id="uform">
+      <label class="full">نام و نام خانوادگی<input class="field" name="name" maxlength="80"></label>
+      <label>شماره همراه<input class="field ltr" name="phone" inputmode="numeric" placeholder="09xxxxxxxxx" required></label>
+      <label>کد ملی<input class="field ltr" name="nationalId" inputmode="numeric" placeholder="۱۰ رقم" required></label>
+      <label>نقش<select class="field" name="role"><option value="user">کاربر</option><option value="admin">مدیر</option></select></label>
+      <label class="chk"><input type="checkbox" name="active" checked> حساب فعال است</label>
+      <label class="full">رمز عبور <span class="small" id="pwHint">(اختیاری — بدون رمز، کاربر فقط با کد پیامکی وارد می‌شود)</span>
+        <input class="field" name="password" type="password" autocomplete="new-password" minlength="6" placeholder="حداقل ۶ نویسه"></label>
+      <label class="chk full" id="clearRow" hidden><input type="checkbox" name="clearPassword"> حذف رمز فعلی (فقط ورود با کد پیامکی)</label>
+      <p class="err full" id="formErr"></p>
+      <div class="acts"><button class="btn" type="submit">ذخیره</button><button class="btn ghost" type="button" id="cancel">انصراف</button></div>
+    </form>
+  </div>
+</div>
+<script src="admin.js?v=4"></script>
+</body>
+</html>
