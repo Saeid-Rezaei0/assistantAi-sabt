@@ -1,5 +1,5 @@
 // رابط کاربری دو دستیار: گفتگوی متنی و صوتی، نمایش گرافیکی پاسخ‌ها
-import { fa, hbar, columns, segmented, lifeline, table, SERIES, jDate } from './charts.js?v=3';
+import { fa, hbar, columns, segmented, lifeline, table, SERIES, jDate } from './charts.js?v=4';
 
 const $ = id => document.getElementById(id);
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -32,9 +32,25 @@ function setTab(t) {
   const narrow = matchMedia('(max-width:620px)').matches;
   $('txt').placeholder = t === 'law' ? (narrow ? 'سؤال درباره‌ی قانون و مقررات…' : 'سؤال درباره‌ی قانون، آیین‌نامه یا مراحل اجرایی…') : (narrow ? 'نام متقاضی یا شماره پرونده…' : 'نام متقاضی، شماره پرونده یا سؤال تحلیلی…');
   store.set('tab', t);
+  moveInd();
   if (t === 'cases') loadMiniKpis();
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+// نشانگر لغزنده‌ی زبانه‌ی فعال
+function moveInd() {
+  const ind = $('tabInd'), cur = document.querySelector('.tab[aria-selected="true"]');
+  if (!ind || !cur) return;
+  ind.style.width = cur.offsetWidth + 'px'; ind.style.transform = `translateX(${cur.offsetLeft}px)`;
+}
+addEventListener('resize', moveInd);
+document.fonts?.ready.then(moveInd);
+
+// نور ملایم دنبال‌کننده‌ی ماوس روی کارت‌های پیشنهادی
+document.addEventListener('pointermove', e => {
+  const c = e.target.closest?.('.card'); if (!c) return;
+  const r = c.getBoundingClientRect();
+  c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+}, { passive: true });
 
 // ---------- پیام‌ها ----------
 const toBottom = log => { log.scrollTop = log.scrollHeight; };
@@ -52,9 +68,28 @@ function addMsg(t, who, { pending = false, wide = false } = {}) {
 // متن حرف‌به‌حرف با نشانگر چشمک‌زن نوشته می‌شود؛ نمودار، جدول و کارت‌ها وقتی نوشتن به آن‌ها می‌رسد با جلوه ظاهر می‌شوند.
 // صفحه همراه آخرین خطِ نوشته‌شده پایین می‌رود. پاسخ کوتاه زودتر، پاسخ بلند حداکثر ۵ ثانیه.
 // لمس یا کلیک روی پاسخ، نمایش را فوراً کامل می‌کند؛ اسکرول دستی کاربر، دنبال کردن را متوقف می‌کند.
-const ATOM = 'svg,img,canvas,table,.tbl-wrap,.say,.legend';
+// ---------- جلوه‌ها: شمارش اعداد و شروع انیمیشن نمودار ----------
+const EN = s => String(s).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+function countUp(el) {
+  const m = el.textContent.match(/^([^\d۰-۹]*)([\d۰-۹][\d۰-۹٬,]*)(.*)$/s); // پیشوند، عدد صحیح، پسوند
+  if (!m) return;
+  const raw = EN(m[2]).replace(/[٬,]/g, ''), end = +raw;
+  if (!isFinite(end) || end < 3 || end > 1e9) return;
+  const full = el.textContent, t0 = performance.now(), D = 800;
+  const tick = now => {
+    const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = p >= 1 ? full : m[1] + fa(Math.round(end * e).toLocaleString('en')).replace(/,/g, '٬') + m[3];
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function armFx(el) {
+  if (el.matches('svg')) el.classList.add('draw');
+  else if (el.matches('.kpi')) { const v = el.querySelector('.v'); if (v) countUp(v); }
+}
+const ATOM = 'svg,img,canvas,table,.tbl-wrap,.say,.legend,.kpi';
 let finishReveal = null;
-function reveal(root, maxMs = 5000) {
+function reveal(root, maxMs = 6000) {
   finishReveal?.();                                   // نمایش قبلی (اگر هنوز تمام نشده) فوراً کامل شود
   const log = root.closest('.log');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { if (log) toBottom(log); return; }
@@ -75,8 +110,8 @@ function reveal(root, maxMs = 5000) {
   boxes.forEach(b => b.classList.add('rv-box'));
   root.classList.add('revealing');
   const total = units.reduce((a, u) => a + u.w, 0);
-  // پاسخ کوتاه (~۳۰۰ نویسه) حدود ۲ ثانیه، پاسخ بلند حداکثر ۵ ثانیه
-  const dur = Math.round(Math.min(maxMs, Math.max(800, 500 + total * 4.5)));
+  // پاسخ کوتاه حدود ۳٫۲ ثانیه، پاسخ بلند حداکثر ۶ ثانیه
+  const dur = Math.round(Math.min(maxMs, Math.max(3200, 900 + total * 6)));
   root.dataset.rvMs = dur;
 
   const caret = h('span', 'rv-caret');
@@ -97,7 +132,7 @@ function reveal(root, maxMs = 5000) {
   const showParents = n => { for (let p = n.parentElement; p && p !== root; p = p.parentElement) if (p.classList.contains('rv-box')) p.classList.remove('rv-box'); };
   const show = u => {
     if (u.t) { showParents(u.t); u.t.nodeValue = u.full; }
-    else { showParents(u.el); u.el.classList.remove('rv-wait'); u.el.classList.add('rv-in'); }
+    else { showParents(u.el); u.el.classList.remove('rv-wait'); u.el.classList.add('rv-in'); armFx(u.el); }
   };
   let i = 0, done = 0, raf = 0, last = null;
   const t0 = performance.now();
@@ -143,7 +178,7 @@ async function ask(question, { t = tab, voice = false } = {}) {
   if (!question) return null;
   const meB = addMsg(t, 'me'); meB.textContent = question;
   const wait = addMsg(t, 'bot', { pending: true });
-  wait.textContent = '…';
+  wait.innerHTML = '<span class="dots" aria-label="در حال پردازش"><i></i><i></i><i></i></span>';
   setState('در حال پردازش…', 'thinking');
   let r;
   try {

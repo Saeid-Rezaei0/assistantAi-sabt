@@ -81,9 +81,9 @@ export function hbar(rows, { label, value, tipLines, unit = '', refLines = [], o
   }
   rows.forEach((r, i) => {
     const y = top + i * rowH, v = value(r), x = sx(Math.max(0, v));
-    const g = s('g', { class: 'row' });
+    const g = s('g', { class: 'row', style: `--i:${i}` });
     g.append(s('text', { x: W - 2, y: y + rowH / 2 + 4, 'text-anchor': 'end' }, trunc(label(r), Math.round(labelW / 6.4))));
-    if (v > 0) g.append(s('path', { class: 'mk', d: barPath(x, y + (rowH - barH) / 2, x0 - x, barH, 4, 'left'), fill: colorOf ? colorOf(r) : color }));
+    if (v > 0) g.append(s('path', { class: 'mk hx', d: barPath(x, y + (rowH - barH) / 2, x0 - x, barH, 4, 'left'), fill: colorOf ? colorOf(r) : color }));
     g.append(s('text', { x: x - 5, y: y + rowH / 2 + 4, 'text-anchor': 'end', class: 'val' }, fa(v) + (unit ? ' ' + unit : '')));
     const hit = s('rect', { class: 'hit', x: 0, y, width: W, height: rowH });
     g.append(hit);
@@ -113,8 +113,8 @@ export function columns(data, { unit = '', ariaLabel = '' } = {}) {
   }
   data.forEach((d, i) => {
     const cx = W - right - band * (i + 0.5), y = sy(d.value);
-    if (d.value > 0) svg.append(s('path', { class: 'mk', d: barPath(cx - bw / 2, y, bw, H - bottom - y, 4, 'top'), fill: SERIES[0] }));
-    svg.append(s('text', { x: cx, y: y - 5, 'text-anchor': 'middle', class: 'val' }, fa(d.value)));
+    if (d.value > 0) svg.append(s('path', { class: 'mk vy', style: `--i:${i}`, d: barPath(cx - bw / 2, y, bw, H - bottom - y, 4, 'top'), fill: SERIES[0] }));
+    svg.append(s('text', { x: cx, y: y - 5, 'text-anchor': 'middle', class: 'val', style: `--i:${i}` }, fa(d.value)));
     if (band >= 44 || i % Math.ceil(44 / band) === 0) svg.append(s('text', { x: cx, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, d.label)); // برچسب‌ها روی هم نیفتند
     const hit = s('rect', { class: 'hit', x: cx - band / 2, y: top, width: band, height: H - top - bottom });
     bindTip(hit, [`${d.label}: ${fa(d.value)} ${unit}`]);
@@ -134,7 +134,7 @@ export function segmented(parts, { ariaLabel = '' } = {}) {
     const w = Math.max(2, (p.value / total) * W - gap);
     x -= w;
     const color = p.color || SERIES[i % SERIES.length];
-    const rect = s('rect', { x, y: 0, width: w, height: H, rx: 4, fill: color });
+    const rect = s('rect', { class: 'sg', style: `--i:${i}`, x, y: 0, width: w, height: H, rx: 4, fill: color });
     svg.append(rect);
     const pct = Math.round(p.value / total * 100);
     const lbl = fa(p.value);
@@ -190,12 +190,12 @@ export function lifeline(timeline, { refs = [], bands = [], ariaLabel = '' } = {
   }
   // خط اتصال به ترتیب زمانی
   const pts = dated.map((t, i) => [sx(t.date.ts), top + i * rowH + rowH / 2]);
-  if (pts.length > 1) svg.append(s('path', { d: 'M' + pts.map(p => p.join(',')).join('L'), fill: 'none', stroke: SERIES[0], 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  if (pts.length > 1) svg.append(s('path', { class: 'ln', pathLength: 1, d: 'M' + pts.map(p => p.join(',')).join('L'), fill: 'none', stroke: SERIES[0], 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
   // نشانگرها
   rows.forEach((t, i) => {
     const y = top + i * rowH + rowH / 2;
     const x = t.date ? sx(t.date.ts) : left + 8;
-    const g = s('g');
+    const g = s('g', { class: 'pt', style: `--i:${i}` });
     g.append(s('circle', { cx: x, cy: y, r: 6, fill: t.date ? (t.color || SERIES[0]) : '#fff', stroke: t.date ? '#fff' : '#94a3b8', 'stroke-width': 2 }));
     if (!t.date) g.append(s('text', { x: x + 12, y: y + 4, 'text-anchor': 'start', style: 'font-size:10.5px' }, 'بدون تاریخ'));
     const hit = s('circle', { class: 'hit', cx: x, cy: y, r: 13 });

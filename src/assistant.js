@@ -6,20 +6,12 @@ import { answerLaw } from './rag/answer.js';
 import { answerCases, localIntent } from './cases/router.js';
 import { findByName, findByNumbers } from './cases/store.js';
 import { search } from './rag/search.js';
+import { smallTalk as chat } from './smalltalk.js';
 
 const HELP = {
   law: 'من فقط به سؤال‌های مربوط به «قانون تعیین تکلیف وضعیت ثبتی اراضی و ساختمان‌های فاقد سند رسمی»، آیین‌نامه‌ی اجرایی آن و سند مراحل اجرایی پاسخ می‌دهم؛ مثلاً: «مهلت ارائه‌ی گزارش کارشناس چند روز است؟» یا «کدام املاک خارج از شمول قانون هستند؟»',
   cases: 'من پرونده‌های فایل نمونه را تحلیل و با قانون، آیین‌نامه و مراحل اجرایی تطبیق می‌دهم؛ مثلاً: «مراحل پرونده‌ی سونیا میر را توضیح بده»، «پرونده‌های معطل کارشناسی» یا «آمار کلی پرونده‌ها».',
 };
-
-function smallTalk(question, assistant) {
-  const t = norm(question);
-  if (/^(سلام|درود|سلام علیکم|وقت بخیر|صبح بخیر|عصر بخیر|روز بخیر)( .{0,25})?$/.test(t)) return 'سلام، وقت بخیر. ' + HELP[assistant];
-  if (/^(ممنون|مرسی|متشکرم|سپاس|تشکر|خیلی ممنون|دستت درد نکنه|عالی بود)/.test(t)) return 'خواهش می‌کنم. اگر سؤال دیگری دارید بپرسید.';
-  if (/^(خداحافظ|خدانگهدار|بای)/.test(t)) return 'خدانگهدار.';
-  if (/^(تو کی هستی|شما کی هستید|چه کار(ی)? (می ?کنی|انجام میدی)|راهنما|کمک|چطور کار می ?کنی|چه سوالی بپرسم)/.test(t)) return HELP[assistant];
-  return null;
-}
 
 // آیا سؤالِ دستیار قوانین در واقع درباره‌ی پرونده‌هاست؟
 function looksLikeCases(question) {
@@ -34,7 +26,7 @@ export async function ask({ assistant, question, prev = '', mode = 'hybrid', use
   const t0 = Date.now();
   const text = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   let r;
-  const st = smallTalk(text, assistant);
+  const st = text ? chat(text, HELP[assistant]) : null;   // احوال‌پرسی و تشکر: محلی و بدون توکن
   if (!text) r = { type: 'text', text: HELP[assistant], spoken: HELP[assistant], route: 'local' };
   else if (st) r = { type: 'text', text: st, spoken: st, route: 'local' };
   else if (assistant === 'cases') {

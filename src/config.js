@@ -35,7 +35,7 @@ export const config = {
     baseUrl: (env('VOICE_BASE_URL') || '').replace(/\/+$/, ''),      // خالی = همان AI_BASE_URL
     ttsModel: env('TTS_MODEL', 'gpt-4o-mini-tts'),                   // حدود ۰٫۰۱۵ دلار برای هر دقیقه صدا
     ttsVoice: env('TTS_VOICE', 'marin'),
-    ttsInstructions: env('TTS_INSTRUCTIONS', 'You are a native Persian (Farsi) speaker from Tehran. Speak only standard Persian with a natural native Tehrani accent, never an English or Arabic accent. Tone: warm, calm, polite and formal, like an experienced registry office officer explaining to a citizen. Pace: moderate and clear, with natural pauses at commas and sentence ends. Pronounce Persian numbers and dates clearly.'),
+    ttsInstructions: env('TTS_INSTRUCTIONS', 'You are a warm, friendly native Persian (Farsi) woman from Tehran, speaking naturally in a relaxed conversation, not reading a script. Use a natural Tehrani accent and everyday spoken rhythm: vary your pitch and emphasis, smile slightly, and breathe naturally between phrases. Never sound robotic, flat, or like a news reader; never use an English or Arabic accent. Pace: calm and slightly unhurried, with short natural pauses at commas and sentence ends. Pronounce correctly: پرونده = par-vân-deh, تکلیف = tak-lif, ثبت = sabt, اسناد = es-nâd, املاک = am-lâk, هیئت = hey-at, ماده = mâd-deh, تبصره = tab-sa-reh, کارشناس = kâr-she-nâs. Read numbers and dates as natural Persian words.'),
     sttModel: env('STT_MODEL', 'gpt-4o-mini-transcribe'),            // حدود ۰٫۰۰۳ دلار برای هر دقیقه
     ttsDailyChars: num('TTS_DAILY_CHARS', 150000),
     sttDailySeconds: num('STT_DAILY_SECONDS', 7200),

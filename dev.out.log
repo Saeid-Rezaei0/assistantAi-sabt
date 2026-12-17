@@ -1,0 +1,22 @@
+
+> sabt-assistant@1.0.0 dev
+> node --watch-path=src --watch-path=.env src/server.js
+
+Restarting 'src/server.js'
+[auth] ورود فعال | پیامک: فراز اس‌ام‌اس
+[index] 124 chunks, 124 vectors | cases: 44 | AI: gpt-4.1-mini @ https://api.openai.com/v1
+[voice] API: gpt-4o-mini-transcribe + gpt-4o-mini-tts (shimmer)
+[server] http://localhost:3010
+[auth] login_ok {"uid":4,"via":"direct","ip":"::1"}
+Restarting 'src/server.js'
+[auth] ورود فعال | پیامک: فراز اس‌ام‌اس
+[index] 124 chunks, 124 vectors | cases: 44 | AI: gpt-4.1-mini @ https://api.openai.com/v1
+[voice] API: gpt-4o-mini-transcribe + gpt-4o-mini-tts (marin)
+[server] http://localhost:3010
+[auth] login_ok {"uid":4,"via":"direct","ip":"::1"}
+Restarting 'src/server.js'
+Restarting 'src/server.js'
+[auth] ورود فعال | پیامک: فراز اس‌ام‌اس
+[index] 124 chunks, 124 vectors | cases: 44 | AI: gpt-4.1-mini @ https://api.openai.com/v1
+[voice] API: gpt-4o-mini-transcribe + gpt-4o-mini-tts (marin)
+[server] http://localhost:3010
