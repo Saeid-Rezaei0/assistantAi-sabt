@@ -99,7 +99,9 @@ const THESAURUS = [
   ['مهلت فرصت وقت', 'مهلت مدت ظرف'],
   ['شکایت', 'اعتراض دادخواست'],
   ['مدرک مدارک', 'مدارک مستندات مصدق اسکن'],
-  ['ثبت‌نام درخواست تقاضا', 'تقاضا درخواست متقاضی'],
+  ['ثبت‌نام درخواست تقاضا', 'تقاضا درخواست متقاضی تقاضانامه درگاه'],
+  ['وقف وقفی اوقاف', 'موقوفه اوقاف متولی وقفنامه'],
+  ['دفترخانه محضر', 'دفاتر دفترخانه اسناد رسمی'],
   ['روزنامه اطلاعیه', 'آگهی'],
   ['شامل مشمول', 'شمول مشمول'],
   ['دولتی', 'دولتی ملی موات'],
@@ -194,16 +196,18 @@ export async function search(question, { mode = 'hybrid', k = config.rag.topK, v
 }
 
 // ساخت متن زمینه با بودجه‌ی نویسه (کنترل توکن): ماده‌ی کوتاه کامل، ماده‌ی بلند فقط بخش‌های یافت‌شده
+const FULL_TEXT = 2700;
 export async function buildContext(results, budget = config.rag.contextChars) {
   const out = [];
   let used = 0;
-  // بخش‌های «فهرست سؤالات» فقط وقتی فرستاده می‌شوند که منبع دیگری نباشد
-  const pool = results.some(p => !p.meta) ? results.filter(p => !p.meta) : results;
+  // «فهرست سؤالات» دانش نیست و فقط وقتی فرستاده می‌شود که منبع دیگری نباشد؛ مگر خودش حکم داشته باشد (مثل سقف ۶ ماه در بند ۳-۲)
+  const useful = p => !p.meta || /(باید|حداکثر|ظرف)/.test(getSection(p.ref)?.text || '');
+  const pool = results.some(useful) ? results.filter(useful) : results;
   for (const p of pool) {
     const sec = getSection(p.ref);
     if (!sec) continue;
     let text = sec.text;
-    if (text.length > 1100) {
+    if (text.length > FULL_TEXT) { // ماده‌ی معمولی همیشه کامل می‌رود تا تبصره‌ی لازم جا نماند
       const rows = (await q('SELECT ref, kind, text FROM chunks WHERE parent=$1 ORDER BY id', [p.ref])).rows;
       const hit = new Set(p.chunks);
       const parts = [];
@@ -224,12 +228,17 @@ export async function buildContext(results, budget = config.rag.contextChars) {
       if (out.length >= 2) break;
       text = text.slice(0, Math.max(400, budget - used)) + '…';
     }
-    out.push({ ref: p.ref, label: sec.label, text });
+    out.push({ ref: p.ref, label: sec.label, text: plainMoney(text) });
     used += text.length;
     if (used >= budget) break;
   }
+  // شناسنامه‌ی دو سند (تاریخ تصویب، تعداد ماده و تبصره): کوتاه است و همیشه می‌رود تا تاریخ قانون و آیین‌نامه با هم اشتباه نشود
+  for (const ref of ['law:end', 'reg:end']) { const s = getSection(ref); if (s && !out.some(o => o.ref === ref)) out.push({ ref, label: s.label, text: s.text }); }
   return out;
 }
+
+// مبلغ در متن سند به شکل «-/000/300 ریال» نوشته شده است؛ برای مدل به شکل «300000 ریال»
+export const plainMoney = t => t.replace(/-\/000\/(\d+)/g, (_, n) => n + '000');
 
 function unitPrefix(ref) {
   const m = ref.match(/:(n|b|i)(\d+)/);

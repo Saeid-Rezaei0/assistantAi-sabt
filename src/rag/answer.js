@@ -2,13 +2,13 @@
 // ترتیب ارزان به گران: کش دقیق ← ارجاع مستقیم به ماده (بدون مدل) ← جستجو ← دروازه‌ی ارتباط (رد بدون مدل) ← کش معنایی ← مدل
 import { config, hasAI, REFUSAL } from '../config.js';
 import { q, toVec } from '../db.js';
-import { norm, terms, numbersIn, toFaDigits, parseNumberWord } from '../normalize.js';
+import { norm, flat, terms, numbersIn, toEnDigits, toFaDigits, parseNumberWord } from '../normalize.js';
 import { chatJSON } from '../llm.js';
 import { search, buildContext, detectRefs } from './search.js';
 import { getSection } from '../sources.js';
 import { corpusVersion } from '../ingest/ingest.js';
 
-const PROMPT_V = 'p3';
+const PROMPT_V = 'p4';
 
 const SYSTEM = `تو «دستیار قوانین» برای «قانون تعیین تکلیف وضعیت ثبتی اراضی و ساختمان‌های فاقد سند رسمی»، آیین‌نامه‌ی اجرایی آن و سند «مراحل اجرایی» هستی.
 قواعد سخت:
@@ -16,8 +16,16 @@ const SYSTEM = `تو «دستیار قوانین» برای «قانون تعی�
 - اگر منابع پاسخ سؤال را دارند، answerable=true است؛ حتی اگر واژه‌ها فرق کنند (مثلاً «رأی» و «آراء»، «مهلت» و «ظرف ... ماه»، «هیئت» و «هیأت») یا سؤال محاوره‌ای و با گفتار نوشته شده باشد.
 - فقط اگر هیچ بخشی از منابع به سؤال پاسخ نمی‌دهد یا سؤال به این اسناد ربطی ندارد: answerable=false و بقیه‌ی فیلدها خالی.
 - عددها، مهلت‌ها، مبالغ، شماره‌ی مواد و نام مراجع را دقیقاً مطابق منابع بنویس.
+- هر حکم را فقط برای همان موردی بگو که متن گفته است. اگر جمله‌ای برای چند مورد چند راه جدا گفته («الف با X و ب با Y و ج با Z»)، راهِ یک مورد را به مورد دیگر نده.
+- استثنا، «مگر»، اجازه یا ضمانت اجرایی که در متن نیست نساز.
+- هرگز ننویس «قانون در این باره چیزی نگفته» یا «ذکر نشده». اگر منابع حکم موضوع را ندارند: answerable=false.
+- اگر فرض سؤال با منابع نمی‌خواند (مثلاً مهلت را اشتباه گفته)، answerable=true است و summary با اصلاح آن شروع می‌شود.
+- اگر کاربر وضعیت خودش را شرح داده، بگو کدام ماده یا بند شامل آن می‌شود و شرط آن چیست.
+- فقط به همان چیزی که پرسیده شده پاسخ بده. تاریخ و حکم «قانون» را با «آیین‌نامه» اشتباه نگیر.
+- اگر «محاسبه‌ی برنامه» داده شده، همان مبلغ نهایی را در summary بیاور.
 - ref هر item شناسه‌ی منبعی است که آن مطلب از آن آمده.
 قالب:
+- evidence: پیش از هر چیز، ۱ تا ۳ نقل کوتاه (حداکثر ۳۰ واژه) که عیناً از منابع کپی شده و مستقیم پاسخ سؤال است، با ref همان منبع. اگر چنین جمله‌ای پیدا نمی‌کنی: answerable=false.
 - summary: پاسخ مستقیم و رسمی در ۱ تا ۳ جمله (برای خواندن صوتی هم استفاده می‌شود).
 - kind: steps برای مراحل ترتیبی/فرایند؛ tree برای دسته‌بندی دارای زیرشاخه (sub)؛ list برای چند شرط/نکته؛ text اگر summary کافی است (items خالی).
 - حداکثر ۷ item؛ title حداکثر ۶ واژه؛ detail حداکثر ۳۰ واژه؛ sub فقط در tree (حداکثر ۵).`;
@@ -27,8 +35,9 @@ function schemaFor(refs) {
     name: 'law_answer', strict: true,
     schema: {
       type: 'object', additionalProperties: false,
-      required: ['answerable', 'summary', 'kind', 'title', 'items'],
+      required: ['evidence', 'answerable', 'summary', 'kind', 'title', 'items'],
       properties: {
+        evidence: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['ref', 'quote'], properties: { ref: { type: 'string', enum: refs }, quote: { type: 'string' } } } },
         answerable: { type: 'boolean' },
         summary: { type: 'string' },
         kind: { type: 'string', enum: ['text', 'steps', 'list', 'tree'] },
@@ -46,7 +55,50 @@ function schemaFor(refs) {
 }
 
 const refuse = (extra = {}) => ({ type: 'refuse', text: REFUSAL, spoken: REFUSAL, ...extra });
-const srcList = results => results.slice(0, 6).map(r => ({ ref: r.ref, label: r.label, methods: r.methods, score: r.score }));
+const srcOf = r => ({ ref: r.ref, label: r.label, methods: r.methods || [], score: r.score ?? 0 });
+const srcList = results => results.slice(0, 6).map(srcOf);
+
+// ---------- محاسبه‌ی قطعی دستمزد کارشناسی (ماده ۱۷ آیین‌نامه) ----------
+// حساب را برنامه انجام می‌دهد تا مدل جمع و ضرب نکند
+const FEE = { b: [[200, 300000], [500, 400000], [1000, 500000]], perMeter: 400, bMax: 9e6, land: 500000, landRate: 0.15, landMax: 4e6 };
+export function feeHint(question) {
+  const t = norm(question);
+  if (!/کارشناس/.test(t) || !/(هزینه|دستمزد|مبلغ|پول|تعرفه|چقدر|چند)/.test(t)) return null;
+  const num = re => { const m = t.match(re); return m ? Number(m[1].replace('/', '.')) : null; };
+  const ha = num(/(\d+(?:\/\d+)?) ?هکتار/), m2 = num(/(\d+) ?متر/);
+  if (ha > 0) {
+    const extra = Math.max(0, ha - 1), fee = Math.min(FEE.landMax, Math.round(FEE.land * (1 + FEE.landRate * extra)));
+    return { fee, text: `دستمزد کارشناسی زمین کشاورزی ${ha} هکتاری: ${extra ? `500000 ریال برای هکتار اول + ${extra} هکتار مازاد × 15 درصد (هر هکتار 75000 ریال) = ` : ''}${fee} ریال (سقف 4000000 ریال)` };
+  }
+  if (m2 > 0 && !/(زمین|زراعی|کشاورزی|باغ|نسق)/.test(t)) {
+    const step = FEE.b.find(([max]) => m2 <= max);
+    if (step) return { fee: step[1], text: `دستمزد کارشناسی ساختمان ${m2} متری: ${step[1]} ریال مقطوع` };
+    const fee = Math.min(FEE.bMax, 500000 + (m2 - 1000) * FEE.perMeter);
+    return { fee, text: `دستمزد کارشناسی ساختمان ${m2} متری: 500000 ریال تا 1000 متر + ${m2 - 1000} متر مازاد × 400 ریال = ${fee} ریال (سقف 9000000 ریال)` };
+  }
+  return null;
+}
+
+// نقل‌قولی که مدل به‌عنوان مدرک آورده واقعاً در همان منبع هست؟ (با چشم‌پوشی از فاصله و نشانه؛ نقل با «…» تکه‌تکه بررسی می‌شود)
+// جا افتادن یک «و» در نقل بلند پذیرفته است (۸۵٪ پنج‌حرفی‌ها)، اما هر عدد نقل باید عیناً در منبع باشد
+export function quoteFound(quote, text) {
+  const hay = flat(text), nums = numbersIn(text), parts = String(quote).split(/…|\.{3}/).map(flat).filter(x => x.length >= 8);
+  if (!parts.length || [...numbersIn(quote)].some(n => !nums.has(n))) return false;
+  return parts.every(p => {
+    if (hay.includes(p)) return true;
+    if (p.length < 40) return false;
+    let hit = 0; const n = p.length - 4;
+    for (let i = 0; i < n; i++) if (hay.includes(p.slice(i, i + 5))) hit++;
+    return hit / n >= 0.85;
+  });
+}
+
+// شماره‌ی ماده‌ای که مدل در متن پاسخ نوشته باید همان ماده‌ی مدرک باشد؛ «طبق ماده ۱۵ آیین‌نامه،»ی نادرست حذف می‌شود (منبع درست به‌صورت برچسب نمایش داده می‌شود)
+export function fixCitations(text, refs, sourceText) {
+  const ok = new Set([...refs.map(r => Number(r.match(/:m(\d+)/)?.[1])).filter(Boolean), ...[...norm(sourceText).matchAll(/ماده (\d+)/g)].map(m => Number(m[1]))]);
+  return String(text).replace(/(?:(?:طبق|بر ?اساس|مطابق|به موجب|بر طبق)\s+)?(?:(?:تبصره|بند)(?:\s*[۰-۹\d]+)?\s+)?ماده‌?ی?\s*([۰-۹\d]+)(?:\s+(?:قانون|آیین[‌\s]?نامه))?،?\s*/g,
+    (all, n) => (ok.has(Number(toEnDigits(n))) ? all : '')).trim();
+}
 
 // ---------- کش ----------
 async function cacheVersion() { return `${await corpusVersion()}|${PROMPT_V}|${config.ai.answerModel}`; }
@@ -129,9 +181,9 @@ export async function answerLaw(question, { prev = '', mode = 'hybrid' } = {}) {
   const s = await search(retrievalQ, { mode });
   const { signals } = s;
   // دروازه‌ی ارتباط: سؤال بی‌ربط بدون فراخوانی مدل رد می‌شود
-  const semOk = signals.maxSim != null && signals.maxSim >= config.rag.minVectorSim;
+  // (روی ۵۸ سؤال مربوط و ۱۸ سؤال بی‌ربط تنظیم شده: هیچ سؤال مربوطی اینجا رد نمی‌شود؛ بی‌ربط‌های باقی‌مانده را مدل رد می‌کند)
   const lexOk = signals.coverage >= 0.5;
-  const inScope = s.refs.length > 0 || (signals.semantic ? (semOk && (signals.coverage >= 0.25 || signals.maxSim >= config.rag.minVectorSim + 0.1)) || (lexOk && signals.maxSim >= config.rag.minVectorSim - 0.08) : lexOk);
+  const inScope = s.refs.length > 0 || (signals.semantic ? (signals.maxSim >= config.rag.minVectorSim - 0.05 && signals.coverage >= 0.1) || signals.maxSim >= config.rag.minVectorSim + 0.1 || (lexOk && signals.maxSim >= config.rag.minVectorSim - 0.08) : lexOk);
   const debug = { signals, raw: s.raw };
   if (!s.results.length || !inScope) return refuse({ route: 'gate', debug });
 
@@ -143,7 +195,8 @@ export async function answerLaw(question, { prev = '', mode = 'hybrid' } = {}) {
   if (!hasAI()) return extractive(s.results, context, sources, debug);
 
   const refs = context.map(c => c.ref);
-  const user = `منابع:\n${context.map(c => `[${c.ref}] ${c.label}\n${c.text}`).join('\n\n')}\n\n${followUp ? `سؤال قبلی کاربر: ${prev}\n` : ''}سؤال: ${question}`;
+  const fee = feeHint(question);
+  const user = `منابع:\n${context.map(c => `[${c.ref}] ${c.label}\n${c.text}`).join('\n\n')}\n\n${fee ? `محاسبه‌ی برنامه (بر اساس ماده ۱۷ آیین‌نامه): ${fee.text}\n` : ''}${followUp ? `سؤال قبلی کاربر: ${prev}\n` : ''}سؤال: ${question}`;
   let res;
   try {
     res = await chatJSON({ model: config.ai.answerModel, system: SYSTEM, user, schema: schemaFor(refs), maxTokens: config.ai.maxAnswerTokens, kind: 'law-answer' });
@@ -159,15 +212,26 @@ export async function answerLaw(question, { prev = '', mode = 'hybrid' } = {}) {
   }
 
   const items = (d.items || []).slice(0, 8).map(it => ({ ...it, ref: refs.includes(it.ref) ? it.ref : '', refLabel: getSection(it.ref)?.label || '', sub: d.kind === 'tree' ? (it.sub || []).slice(0, 6) : [] }));
-  const usedRefs = [...new Set(items.map(i => i.ref).filter(Boolean))];
+  // مدرک‌ها با متن سند مقایسه می‌شوند؛ اگر هیچ نقلی واقعی نباشد پاسخ پشتوانه ندارد و داده نمی‌شود
+  const textOf = new Map(context.map(c => [c.ref, c.text]));
+  const evidence = (d.evidence || []).filter(e => textOf.has(e.ref)).map(e => ({ ...e, found: quoteFound(e.quote, textOf.get(e.ref)) }));
+  const proven = evidence.filter(e => e.found);
+  if (!proven.length) return { ...refuse({ route: 'unproven', usage: res.usage }), debug: { ...debug, evidence, draft: d.summary } };
+  const usedRefs = [...new Set([...proven.map(e => e.ref), ...items.map(i => i.ref).filter(Boolean)])];
+  const proof = proven.map(e => e.quote).join(' ') + ' ' + question;
+  d.summary = fixCitations(d.summary, usedRefs, proof);
+  for (const it of items) it.detail = fixCitations(it.detail, usedRefs, proof);
   // بررسی صحت عددها: هر عدد در پاسخ باید در منابع یا خود سؤال وجود داشته باشد
-  const allowed = new Set([...numbersIn(context.map(c => c.label + ' ' + c.text).join(' ')), ...numbersIn(question), ...numbersIn(prev)]);
+  const allowed = new Set([...numbersIn(context.map(c => c.label + ' ' + c.text).join(' ')), ...numbersIn(question), ...numbersIn(prev), ...(fee ? numbersIn(fee.text) : [])]);
+  const known = n => allowed.has(n) || (n >= 1300 && n < 1500 && allowed.has(n % 100)); // «25/4/91» = ۱۳۹۱
   const answerNums = numbersIn([d.summary, d.title, ...items.flatMap(i => [i.title, i.detail, ...i.sub])].join(' '));
-  const ungrounded = [...answerNums].filter(n => n > 2 && !allowed.has(n));
+  const ungrounded = [...answerNums].filter(n => n > 2 && !known(n));
 
   const out = {
     type: 'rag', answerable: true, route: 'ai', kind: d.kind, title: d.title, summary: d.summary.trim(), items,
-    sources: sources.map(x => ({ ...x, cited: usedRefs.includes(x.ref) })),
+    // منبع‌هایی که پاسخ از آن‌ها آمده اول؛ حتی اگر رتبه‌ی جستجویشان پایین بوده
+    sources: [...usedRefs.map(ref => srcOf(s.results.find(r => r.ref === ref) || { ref, label: getSection(ref)?.label || ref })), ...sources.filter(x => !usedRefs.includes(x.ref))].slice(0, Math.max(6, usedRefs.length)).map(x => ({ ...x, cited: usedRefs.includes(x.ref) })),
+    evidence: proven.map(({ ref, quote }) => ({ ref, quote })),
     text: [d.summary, ...items.map(i => `• ${i.title}: ${i.detail}${i.sub.length ? ' (' + i.sub.join('، ') + ')' : ''}`)].join('\n'),
     spoken: d.summary.trim(),
     grounding: { ok: !ungrounded.length, ungrounded },

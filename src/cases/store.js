@@ -82,7 +82,7 @@ export function awaitingExpert() {
 }
 export function overdue() {
   return analyses().filter(a => a.flags.overdue).sort((x, y) => y.flags.overdue.lateDays - x.flags.overdue.lateDays)
-    .map(a => ({ ...row(a), days: a.flags.overdue.days, lateDays: a.flags.overdue.lateDays, decided: a.flags.overdue.decided }));
+    .map(a => ({ ...row(a), days: a.flags.overdue.days, lateDays: a.flags.overdue.lateDays, decided: a.flags.overdue.decided, result: a.flags.overdue.decided ? 'تصمیم دیرتر از ۶ ماه' : 'هنوز بدون تصمیم' }));
 }
 export function fast() {
   return analyses().filter(a => a.flags.fast).sort((x, y) => x.flags.fast.days - y.flags.fast.days)

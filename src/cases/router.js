@@ -42,22 +42,23 @@ function caseReply(a, focus = 'all') {
 const LISTS = {
   awaiting: () => ({ title: 'پرونده‌های معطل نظر کارشناسی', rule: 'بند ۳-۱ مراحل اجرایی؛ مهلت کارشناس: ۲۰ روز (ماده ۱۰ آیین‌نامه)', refs: ['proc@سوالاتی', 'reg:m10'],
     rows: store.awaitingExpert(), cols: [['name', 'متقاضی'], ['fileNo', 'شماره پرونده'], ['from', 'آخرین مرحله'], ['since', 'از تاریخ'], ['days', 'روز انتظار']], metric: 'days', limit: RULES.expertDays }),
-  overdue: () => ({ title: 'پرونده‌هایی که بیش از ۶ ماه پس از تأیید تعیین تکلیف نشده‌اند', rule: 'بند ۳-۲ مراحل اجرایی: حداکثر ۶ ماه از تأیید دبیر', refs: ['proc@سوالاتی'],
-    rows: store.overdue(), cols: [['name', 'متقاضی'], ['fileNo', 'شماره پرونده'], ['stage', 'وضعیت'], ['days', 'روز از تأیید'], ['lateDays', 'روز تأخیر']], metric: 'lateDays' }),
+  overdue: ({ undecided } = {}) => ({ title: undecided ? 'پرونده‌هایی که بیش از ۶ ماه از تأییدشان گذشته و هنوز تصمیمی نگرفته‌اند' : 'پرونده‌هایی که در سقف ۶ ماه پس از تأیید تعیین تکلیف نشده‌اند', rule: 'بند ۳-۲ مراحل اجرایی: حداکثر ۶ ماه از تأیید دبیر', refs: ['proc@سوالاتی'],
+    rows: store.overdue().filter(r => !undecided || !r.decided), note: rows => { const n = rows.filter(r => r.decided).length; return n ? `${fa(rows.length - n)} پرونده هنوز تصمیمی ندارد و ${fa(n)} پرونده تصمیم گرفته ولی دیرتر از ۶ ماه.` : ''; },
+    cols: [['name', 'متقاضی'], ['fileNo', 'شماره پرونده'], ['stage', 'وضعیت'], ['result', 'نتیجه'], ['days', 'روز از تأیید'], ['lateDays', 'روز تأخیر']], metric: 'lateDays' }),
   fast: () => ({ title: 'پرونده‌هایی که در کمتر از یک ماه به رأی رسیده‌اند', rule: 'بند ۳-۶ مراحل اجرایی', refs: ['proc@سوالاتی'],
     rows: store.fast(), cols: [['name', 'متقاضی'], ['fileNo', 'شماره پرونده'], ['decision', 'تصمیم'], ['days', 'روز از تأیید']], metric: 'days', limit: RULES.fastDays }),
-  duplicates: () => ({ title: 'پرونده‌های دارای دو اقدام مشابه یا متناقض', rule: 'بند ۳-۵ مراحل اجرایی', refs: ['proc@سوالاتی'],
-    rows: store.duplicates(), cols: [['name', 'متقاضی'], ['fileNo', 'شماره پرونده'], ['decisions', 'تصمیم‌های ثبت‌شده'], ['contradictory', 'متناقض']] }),
+  duplicates: ({ contradictory } = {}) => ({ title: contradictory ? 'پرونده‌هایی که هم رأی مثبت و هم رأی منفی/رد درخواست دارند' : 'پرونده‌های دارای دو اقدام مشابه یا متناقض', rule: 'بند ۳-۵ مراحل اجرایی', refs: ['proc@سوالاتی'],
+    rows: store.duplicates().filter(r => !contradictory || r.contradictory), cols: [['name', 'متقاضی'], ['fileNo', 'شماره پرونده'], ['decisions', 'تصمیم‌های ثبت‌شده'], ['contradictory', 'متناقض']] }),
   violations: () => ({ title: 'پرونده‌های دارای مغایرت با مقررات', rule: 'تطبیق با قانون، آیین‌نامه و مراحل اجرایی', refs: ['reg:m10', 'law:m2', 'proc@سوالاتی'],
     rows: store.violations(), cols: [['name', 'متقاضی'], ['fileNo', 'شماره پرونده'], ['fails', 'مغایرت'], ['warns', 'هشدار'], ['score', 'امتیاز انطباق'], ['issues', 'موارد مغایرت']], metric: 'fails' }),
 };
 
-function listReply(kind, extraTitle) {
-  const l = LISTS[kind]();
+function listReply(kind, opts = {}) {
+  const l = LISTS[kind](opts);
   const n = l.rows.length;
   const names = l.rows.slice(0, 5).map(r => r.name).join('، ');
-  const text = n ? `${l.title}: ${fa(n)} پرونده${names ? ` (از جمله ${names}${n > 5 ? ' و …' : ''})` : ''}. مبنا: ${l.rule}.` : `در داده‌ها پرونده‌ای با این شرط پیدا نشد (${l.rule}).`;
-  return { type: 'cases', kind, text, spoken: n ? `${n} پرونده پیدا شد. ${names}.` : 'پرونده‌ای با این شرط پیدا نشد.', title: extraTitle || l.title, rule: l.rule, cites: cites(l.refs), columns: l.cols, rows: l.rows, metric: l.metric || null, limit: l.limit || null };
+  const text = n ? `${l.title}: ${fa(n)} پرونده${names ? ` (از جمله ${names}${n > 5 ? ' و …' : ''})` : ''}. ${l.note?.(l.rows) ? l.note(l.rows) + ' ' : ''}مبنا: ${l.rule}.` : `در داده‌ها پرونده‌ای با این شرط پیدا نشد (${l.rule}).`;
+  return { type: 'cases', kind, text, spoken: n ? `${n} پرونده پیدا شد. ${names}.` : 'پرونده‌ای با این شرط پیدا نشد.', title: l.title, rule: l.rule, cites: cites(l.refs), columns: l.cols, rows: l.rows, metric: l.metric || null, limit: l.limit || null };
 }
 
 function filterReply(title, rows, note = '') {
@@ -72,6 +73,14 @@ function overviewReply() {
   return { type: 'overview', text, spoken: `${o.total} پرونده بررسی شد. ${o.overdue} پرونده بیش از شش ماه، ${o.awaitingExpert} پرونده معطل کارشناسی و ${o.duplicates} پرونده دارای تصمیم تکراری است.`, stats: o, cites: cites(['proc@سوالاتی']) };
 }
 
+// «میانگین زمان رسیدگی چند روز است؟»: عدد پرسیده‌شده اول، سپس همان نمای کلی
+function averageReply() {
+  const r = overviewReply(), o = r.stats;
+  if (o.avgApproveToDecision == null) return r;
+  const text = `میانگین فاصله‌ی تأیید پرونده تا اولین تصمیم هیأت ${fa(o.avgApproveToDecision)} روز و میانه‌ی آن ${fa(o.medianApproveToDecision)} روز است (بر پایه‌ی ${fa(o.decidedCount)} پرونده‌ی دارای تصمیم از ${fa(o.total)} پرونده).`;
+  return { ...r, text, spoken: `میانگین زمان رسیدگی ${o.avgApproveToDecision} روز است.` };
+}
+
 // ---------- تشخیص نیت با قواعد محلی ----------
 const FIELD_RE = [['phone', /(شماره )?(همراه|موبایل|تلفن|تماس)/], ['national_id', /(کد|شماره) ?ملی/], ['formed', /تاریخ تشکیل|کی تشکیل|چه زمانی تشکیل/], ['last_action', /اخرین اقدام/], ['status', /وضعیت/]];
 const STEP_RE = [['negVote', /رای (های )?منفی/], ['reject', /رد درخواست|قرار رد|رد شده/], ['voteNotice', /ابلاغ رای/], ['archive', /بایگانی/], ['expertReport', /صورت ?جلسه/], ['authInquiry', /استعلام (از )?مراجع/], ['regInquiry', /استعلام (وضعیت )?ثبت/], ['vote', /رای (مثبت|هیات)|رای صادر|دارای رای/]];
@@ -79,10 +88,12 @@ const STEP_RE = [['negVote', /رای (های )?منفی/], ['reject', /رد در
 export function localIntent(text) {
   const t = norm(text);
   const neg = /(ندارند|نداره|ندارد|نشده|بدون|فاقد|نگرفته)/.test(t);
+  if (/(میانگین|متوسط|معدل|میانه)/.test(t) && /(زمان|مدت|رسیدگی|روز|طول|تصمیم|رای)/.test(t)) return { intent: 'average' };
+  if (/هم .*مثبت.* هم .*(رد|منفی)|هم .*(رد|منفی).* هم .*مثبت/.test(t)) return { intent: 'duplicates', contradictory: true };
   if (/(مشابه|تکراری|متناقض|تناقض|دو اقدام|دو رای|دوبار|دو بار|تعارض)/.test(t)) return { intent: 'duplicates' };
   if (/((کمتر|زیر|کم تر|سریع ?تر|زودتر|زود تر) از (1|یک) ?ماه|(کمتر|زیر|کم تر) از (30|سی) روز|ظرف (1|یک) ?ماه|خیلی سریع|سریع به رای)/.test(t)) return { intent: 'fast' };
   if (/(معطل|منتظر|انتظار|بلاتکلیف|مانده|گیر).{0,25}کارشناس|کارشناس.{0,25}(معطل|منتظر|انتظار|تاخیر|نرسیده|نداده)/.test(t)) return { intent: 'awaiting' };
-  if (/(6|شش) ?ماه|تاخیر|معوق|بیش از .{0,10}ماه|تعیین تکلیف نشده|رای نگرفته/.test(t) && !/(کمتر|زیر)/.test(t)) return { intent: 'overdue' };
+  if (/(6|شش) ?ماه|تاخیر|معوق|بیش از .{0,10}ماه|تعیین تکلیف نشده|رای نگرفته/.test(t) && !/(کمتر|زیر)/.test(t)) return { intent: 'overdue', undecided: /(نگرفته|نشده|نکرده|ندارند|ندارد|بدون (رای|تصمیم)|هنوز|بلاتکلیف|معوق)/.test(t) };
   if (/(طولانی ?ترین|بیشترین (مدت|زمان)|دیرترین)/.test(t)) return { intent: 'ranking', order: 'desc' };
   if (/(کوتاه ?ترین|کمترین (مدت|زمان)|زودترین|سریع ?ترین)/.test(t)) return { intent: 'ranking', order: 'asc' };
   if (/(رتبه ?بندی|مرتب|ترتیب|مقایسه).{0,20}(مدت|زمان|طول)|(مدت|زمان) (رسیدگی|تعیین تکلیف)/.test(t)) return { intent: 'ranking', order: 'desc' };
@@ -106,7 +117,8 @@ function focusOf(text) {
 
 function execIntent(it, text) {
   switch (it.intent) {
-    case 'awaiting': case 'overdue': case 'fast': case 'duplicates': case 'violations': return listReply(it.intent);
+    case 'awaiting': case 'overdue': case 'fast': case 'duplicates': case 'violations': return listReply(it.intent, it);
+    case 'average': return averageReply();
     case 'ranking': return filterReply(it.order === 'asc' ? 'کوتاه‌ترین فاصله‌ی تأیید تا تصمیم هیأت' : 'طولانی‌ترین فاصله‌ی تأیید تا تصمیم هیأت', store.rankingDuration(it.order).slice(0, 10));
     case 'status': return filterReply(it.title, store.byStatus(it.re));
     case 'step': return filterReply(`پرونده‌هایی که «${STEPS[it.step].short}» ${it.present ? 'دارند' : 'ندارند'}`, store.byStep(it.step, it.present));
@@ -154,7 +166,7 @@ export async function answerCases(question) {
   // ۲) نام متقاضی
   const people = store.findByName(text);
   const it = localIntent(text);
-  if (people.length && !(it && ['overview', 'awaiting', 'overdue', 'fast', 'duplicates'].includes(it.intent) && !people[0].exact)) {
+  if (people.length && !(it && ['overview', 'average', 'awaiting', 'overdue', 'fast', 'duplicates'].includes(it.intent) && !people[0].exact)) {
     if (people.length === 1) {
       const p = people[0];
       if (p.files.length === 1) return { ...caseReply(p.files[0], focusOf(text)), route: 'local', fuzzy: !p.exact && p.score < 1 && !p.firstOnly };

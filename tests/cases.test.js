@@ -2,7 +2,7 @@ import './_env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as store from '../src/cases/store.js';
-import { localIntent } from '../src/cases/router.js';
+import { localIntent, answerCases } from '../src/cases/router.js';
 
 const one = name => { const p = store.findByName(name); assert.equal(p.length, 1, name); assert.equal(p[0].files.length, 1); return p[0].files[0]; };
 const check = (a, id) => a.checks.find(c => c.id === id);
@@ -82,4 +82,19 @@ test('تشخیص نیت بدون مدل', () => {
   };
   for (const [q, intent] of Object.entries(cases)) assert.equal(localIntent(q)?.intent, intent, q);
   assert.equal(localIntent('پرونده هایی که استعلام ثبت ندارند').present, false);
+});
+
+test('میانگین، تناقض و «هنوز رأی نگرفته» جواب همان سؤال را می‌گیرند', async () => {
+  const avg = await answerCases('میانگین زمان رسیدگی چند روز است؟');
+  assert.match(avg.text, /میانگین .* ۱۳۴ روز/);
+  const both = await answerCases('پرونده هایی که هم رای مثبت دارند هم رد شده اند');
+  assert.equal(both.kind, 'duplicates');
+  assert.ok(both.rows.every(r => r.contradictory));
+  assert.equal(both.rows.length, store.duplicates().filter(r => r.contradictory).length);
+  const open = await answerCases('پرونده هایی که بیش از ۶ ماه رای نگرفته اند');
+  assert.equal(open.rows.length, 11);
+  assert.ok(open.rows.every(r => !r.decided));
+  const all = await answerCases('کدام پرونده ها بیش از ۶ ماه طول کشیده');
+  assert.equal(all.rows.length, 18);
+  assert.match(all.text, /۱۱ پرونده هنوز تصمیمی ندارد و ۷ پرونده/);
 });

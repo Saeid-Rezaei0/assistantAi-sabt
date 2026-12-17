@@ -42,8 +42,8 @@ export const config = {
   },
 
   rag: {
-    topK: num('RAG_TOP_K', 6),             // تعداد قطعه‌ی نهایی
-    contextChars: num('RAG_CONTEXT_CHARS', 4200), // سقف متن ارسالی به مدل (کنترل مصرف توکن)
+    topK: num('RAG_TOP_K', 14),            // تعداد قطعه‌ی نهایی
+    contextChars: num('RAG_CONTEXT_CHARS', 9000), // سقف متن ارسالی به مدل (کنترل مصرف توکن)
     minVectorSim: num('RAG_MIN_SIM', 0.30),      // کمتر از این یعنی سؤال به اسناد ربط ندارد
     semanticCacheSim: num('SEMANTIC_CACHE_SIM', 0.97),
   },
