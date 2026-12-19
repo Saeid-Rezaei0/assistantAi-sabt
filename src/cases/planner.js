@@ -85,6 +85,22 @@ async function cachePut(question, plan) {
   await q('INSERT INTO plan_cache(key, plan) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET plan = EXCLUDED.plan', [keyOf(question), plan]).catch(() => {});
 }
 
+// ---------- طرح آماده‌ی سؤال‌های پیش‌فرض (کارت‌های صفحه‌ی اول): بدون هیچ توکنی ----------
+const BLANK = { intent: 'case', name: '', file_no: '', from_prev: false, facet: 'full', step: '', step2: '', nth: 0, filter: 'all', stage: '', year: 0, field: '', sort: '', limit: 0, count_only: false, chart: false };
+export const PRESET_PLANS = {
+  'مراحل اقدامات خانم سونیا میر را توضیح بده': { name: 'سونیا میر', facet: 'timeline', chart: true },
+  'اقدامات انجام شده برای سونیا میر را با قانون و آیین نامه تطبیق بده': { name: 'سونیا میر', facet: 'compliance' },
+  'آمار کلی پرونده‌ها': { intent: 'overview', chart: true },
+  'پرونده‌هایی که معطل نظر کارشناسی هستند': { intent: 'list', filter: 'awaiting' },
+  'پرونده‌هایی که بیش از ۶ ماه پس از تأیید رأی نگرفته‌اند': { intent: 'list', filter: 'overdue_open' },
+  'پرونده‌های دارای دو اقدام مشابه یا متناقض': { intent: 'list', filter: 'duplicates' },
+};
+export async function seedPlans() {
+  await ensure();
+  for (const [question, p] of Object.entries(PRESET_PLANS))
+    await q('INSERT INTO plan_cache(key, plan) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET plan = EXCLUDED.plan', [keyOf(question), { ...BLANK, ...p }]).catch(() => {});
+}
+
 // ---------- ورودی ----------
 export async function planCaseQuestion(question, { prev = '', subject = '' } = {}) {
   if (!hasAI()) return null;

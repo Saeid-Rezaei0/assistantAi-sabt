@@ -570,16 +570,10 @@ let sayTok = 0, curAudio = null;
 const liveMe = $('liveMe'), liveBot = $('liveBot');
 // صدای مرورگر فارسی «طبیعی» (دلارا/فرید در Edge): رایگان و با لهجه‌ی بومی
 const naturalFa = () => { try { return speechSynthesis.getVoices().find(v => (/^fa(-|$)/i.test(v.lang) || /persian|farsi/i.test(v.name)) && /natural|online/i.test(v.name)) || null; } catch { return null; } };
-// خروجی: 'browser' یا شناسه‌ی صدای سرور (piper-amir یا صدای OpenAI)
-// خودکار: دلارا (اگر مرورگر Edge دارد، رایگان؛ وگرنه از سرور با Azure) ← امیر (Piper روی سرور)
+// صدا همیشه «سخنگو هوش مصنوعی» از سرور است؛ فقط اگر سرور صدا نداشت (یا خطا داد) صدای خود مرورگر می‌خواند
 function ttsEngine() {
-  const v = $('voiceSel').value, mv = meta?.voice || {};
-  const server = mv.azure ? 'azure-dilara' : mv.piper ? 'piper-amir' : 'browser';
-  if (v === 'browser') return 'browser';
-  if (v === 'auto') return naturalFa() ? 'browser' : server;
-  if (v.startsWith('azure')) return mv.azure ? v : naturalFa() ? 'browser' : server;
-  if (v.startsWith('piper-')) return mv.piper ? v : 'browser';
-  return server;
+  const v = $('voiceSel').value, list = meta?.voice?.voices || [];
+  return list.some(o => o.id === v) ? v : (list[0]?.id || 'browser');
 }
 // تلفظ درست («رای هیات» در داده‌ها ← «رأی هیأت»)؛ همان فهرست سرور
 const FA = '\u0600-\u06FF';

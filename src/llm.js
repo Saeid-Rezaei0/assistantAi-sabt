@@ -29,8 +29,11 @@ export async function tokensToday() {
   return r.rows[0].t;
 }
 
+// تست‌ها (node --test) مدل جعلی دارند: مصرف جعلی‌شان نه ثبت می‌شود و نه سقف روزانه‌ی کاربران واقعی را پر می‌کند
+const IN_TEST = !!process.env.NODE_TEST_CONTEXT;
+
 async function logUsage(kind, model, u) {
-  if (!u) return;
+  if (!u || IN_TEST) return;
   const pt = u.prompt_tokens ?? u.input_tokens ?? 0, ct = u.completion_tokens ?? u.output_tokens ?? 0;
   await q('INSERT INTO usage_log(kind, model, prompt_tokens, completion_tokens, total_tokens) VALUES ($1,$2,$3,$4,$5)',
     [kind, model, pt, ct, u.total_tokens ?? pt + ct]).catch(() => {});
@@ -39,7 +42,7 @@ async function logUsage(kind, model, u) {
 // خروجی JSON با schema سخت‌گیرانه (بدون حدس‌زدن قالب)
 export async function chatJSON({ model, system, user, schema, maxTokens = 400, kind = 'chat' }) {
   if (!hasAI()) throw new AIError('کلید API تنظیم نشده است', 401);
-  if (config.dailyTokenLimit > 0 && (await tokensToday()) >= config.dailyTokenLimit) {
+  if (!IN_TEST && config.dailyTokenLimit > 0 && (await tokensToday()) >= config.dailyTokenLimit) {
     const ctx = reqCtx.getStore();
     if (ctx?.admin) ctx.overLimit = true; // مدیر: بدون محدودیت، فقط هشدار
     else throw new AIError('سقف مصرف روزانه‌ی توکن پر شده است', 429);

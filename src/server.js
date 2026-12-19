@@ -5,6 +5,8 @@ import express from 'express';
 import { config, hasAI, ROOT } from './config.js';
 import { pool, q } from './db.js';
 import { ensureIndex } from './ingest/ingest.js';
+import { seedPlans } from './cases/planner.js';
+import { warmLawCards } from './rag/answer.js';
 import { loadSections, getSection, allSections } from './sources.js';
 import { loadVocab } from './rag/search.js';
 import { loadCases, overview, getCase } from './cases/store.js';
@@ -13,8 +15,7 @@ import { tokensToday, reqCtx } from './llm.js';
 import { METHODS } from './rag/search.js';
 import { STEPS, STANDARD_FLOW } from './cases/steps.js';
 import { citation } from './sources.js';
-import { piperAvailable } from './piper.js';
-import { voiceRouter, voiceApiOn, azureOn, installedVoices, voiceToday, VOICES, VOICE_LABELS, getDefaultVoice, setDefaultVoice } from './voice.js';
+import { voiceRouter, voiceApiOn, installedVoices, voiceToday, VOICES, VOICE_LABELS, getDefaultVoice, setDefaultVoice } from './voice.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -115,7 +116,7 @@ app.get('/api/meta', async (req, res) => {
   res.json({
     ai: hasAI(), auth: config.auth.enabled, user: u ? { name: u.name, role: u.role, phone: u.phone.slice(0, 4) + '•••' + u.phone.slice(-4) } : null, model: config.ai.answerModel, embedModel: config.ai.embedModel, index: idx, docs, methods: METHODS,
     cases: loadCases().cases.length, sections: allSections().length,
-    voice: { api: voiceApiOn(), piper: piperAvailable(), azure: azureOn(), stt: config.voice.sttModel, voice: await getDefaultVoice(), canPick: !config.auth.enabled || u?.role === 'admin', voices: installedVoices().map(v => ({ id: v, label: VOICE_LABELS[v] })) },
+    voice: { api: voiceApiOn(), stt: config.voice.sttModel, voice: await getDefaultVoice(), canPick: !config.auth.enabled || u?.role === 'admin', voices: installedVoices().map(v => ({ id: v, label: VOICE_LABELS[v] })) },
     steps: Object.fromEntries(Object.entries(STEPS).map(([k, v]) => [k, { label: v.label, short: v.short, phase: v.phase }])), flow: STANDARD_FLOW,
   });
 });
@@ -146,11 +147,13 @@ async function start() {
   const idx = await ensureIndex();
   await loadSections(); await loadVocab();
   const cs = loadCases();
+  await seedPlans(); // کارت‌های پرونده‌ها: طرح آماده، بدون توکن
+  warmLawCards().then(r => console.log(`[cards] کارت‌های قوانین: ${r.ready}/6 در کش آماده (${r.warmed} مورد تازه ساخته شد)`)).catch(() => {}); // کارت‌های قوانین: فقط اگر در کش نباشند یک‌بار ساخته می‌شوند
   await seedAdmin();
   if (config.auth.enabled && !(await hasUsers())) console.warn('[auth] هیچ کاربری تعریف نشده: ADMIN_PHONE و ADMIN_NATIONAL_ID (و در صورت تمایل ADMIN_PASSWORD) را در .env بگذارید.');
   console.log(`[auth] ${config.auth.enabled ? 'ورود فعال' : 'ورود خاموش (AUTH=off)'} | پیامک: ${config.auth.smsDev ? 'آزمایشی (کد در لاگ)' : config.auth.faraz.apiKey ? 'فراز اس‌ام‌اس' : 'تنظیم نشده'}`);
   console.log(`[index] ${idx.chunks} chunks, ${idx.vectors} vectors | cases: ${cs.cases.length} | AI: ${hasAI() ? config.ai.answerModel + ' @ ' + config.ai.baseUrl : 'off (set OPENAI_API_KEY)'}`);
-  console.log(`[voice] ${voiceApiOn() ? `STT: ${config.voice.sttModel} · TTS: ${azureOn() ? 'دلارا (Azure)' : ''}${piperAvailable() ? ' امیر (Piper)' : ''} (${await getDefaultVoice()})` : 'مرورگر (رایگان)'}`);
+  console.log(`[voice] ${voiceApiOn() ? `STT: ${config.voice.sttModel} · TTS: سخنگو هوش مصنوعی (${config.voice.ttsModel}، ${await getDefaultVoice()})` : 'مرورگر (رایگان)'}`);
   // بررسی رایگان در شروع: مدل‌های تنظیم‌شده روی این کلید وجود دارند؟ (مدل ناموجود قبلاً بی‌صدا باعث «نفهمیدن سؤال» می‌شد)
   if (hasAI() && !config.ai.baseUrl.includes('avalai')) fetch(`${config.ai.baseUrl}/models`, { headers: { Authorization: `Bearer ${config.ai.apiKey}` }, signal: AbortSignal.timeout(10000) })
     .then(r => r.json()).then(j => {

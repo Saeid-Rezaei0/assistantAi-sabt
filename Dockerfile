@@ -8,5 +8,5 @@ COPY public ./public
 COPY data ./data
 USER node
 EXPOSE 3010
-HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:3010/login.html >/dev/null || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -qO- http://127.0.0.1:3010/login.html >/dev/null || exit 1
 CMD ["node", "src/server.js"]

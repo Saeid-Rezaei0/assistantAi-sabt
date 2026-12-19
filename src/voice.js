@@ -1,37 +1,28 @@
 // گفتار: تبدیل گفتار به متن (STT، با فهرست نام متقاضیان برای تشخیص درست نام‌ها) و خواندن پاسخ (TTS)
-// صدای پیش‌فرض رایگان و با لهجه‌ی بومی فارسی است (مثل پروژه‌ی نمونه): دلارا/فرید در مرورگر Edge، وگرنه Piper روی سرور.
-// صداهای OpenAI پولی‌اند و فقط اگر مدیر انتخاب کند. صدای هر جمله کش می‌شود.
+// صدای دستیار: «سخنگوی هوش مصنوعی» = صداهای خود ChatGPT (OpenAI TTS). صدای هر جمله کش می‌شود (جمله‌ی تکراری هزینه ندارد).
 import crypto from 'node:crypto';
 import express from 'express';
 import { config } from './config.js';
 import { q } from './db.js';
 import { currentUser } from './auth.js';
-import { piperAvailable, piperSynthesize, piperVoices } from './piper.js';
 import { caseNames } from './cases/store.js';
 
 const V = config.voice;
-// فقط صداهای فارسیِ بومی (صداهای OpenAI حذف شدند: لهجه‌ی خارجی، «رأی» و «هشدار» را غلط می‌خواندند)
-export const azureOn = () => !!V.azureKey;
-// صداهای Piper همه رایگان، روی خود سرور و آموزش‌دیده روی گفتار فارسی‌زبانان‌اند
-const PIPER_LABELS = { amir: 'امیر (مرد، رایگان)', gyro: 'ژیرو (مرد، رایگان)', ganji: 'گنجی (مرد، رایگان)', ganji_adabi: 'گنجی ادبی (مرد، لحن رسمی، رایگان)' };
-export const VOICES = ['auto', 'azure-dilara', 'azure-farid', ...Object.keys(PIPER_LABELS).map(k => 'piper-' + k), 'browser'];
-export const VOICE_LABELS = {
-  auto: 'خودکار: دلارا (صدای انسانی مایکروسافت)، در صورت نبود: امیر',
-  'azure-dilara': 'دلارا (زن، صدای انسانی مایکروسافت)',
-  'azure-farid': 'فرید (مرد، صدای انسانی مایکروسافت)',
-  ...Object.fromEntries(Object.entries(PIPER_LABELS).map(([k, v]) => ['piper-' + k, v])),
-  browser: 'صدای مرورگر (رایگان)',
-};
-// صداهایی که واقعاً نصب‌اند (برای فهرست انتخاب)
-export const installedVoices = () => { const pv = piperAvailable() ? piperVoices() : new Map(); return VOICES.filter(v => !v.startsWith('piper-') || pv.has(v.slice(6))).filter(v => !v.startsWith('azure') || azureOn()); };
-const isServerVoice = v => v.startsWith('azure-') || v.startsWith('piper-');
+// چند صدای ChatGPT (شناسه = نام صدا در OpenAI)؛ نام نمایشی همه «سخنگو هوش مصنوعی» است و فقط شماره دارند
+const AI_VOICE = { 'ai-marin': 'marin', 'ai-coral': 'coral' };
+export const VOICES = Object.keys(AI_VOICE);
+export const VOICE_LABELS = Object.fromEntries(VOICES.map((v, i) => [v, `سخنگو هوش مصنوعی ${['۱', '۲'][i]}`]));
+const DEFAULT = 'ai-marin';
+const AI_STYLE = 'Speak fluent, clear, natural Persian (Farsi) with a native standard Tehrani accent, in a warm conversational tone at a calm, steady pace. Pronounce every word fully and distinctly. Read numbers and dates naturally.';
+export const aiTtsOn = () => !!config.ai.apiKey && !!V.ttsModel;
+export const installedVoices = () => (aiTtsOn() ? VOICES : []);
 export const voiceApiOn = () => V.engine === 'api' && (!!config.ai.apiKey || !!V.baseUrl);
-// صدای پیش‌فرض همه‌ی کاربران را مدیر تعیین می‌کند (در جدول meta ذخیره می‌شود؛ «browser» یعنی صدای رایگان مرورگر)
+// صدای پیش‌فرض همه‌ی کاربران را مدیر تعیین می‌کند (در جدول meta ذخیره می‌شود)
 let defVoice = null;
 export async function getDefaultVoice() {
   if (defVoice) return defVoice;
   const v = (await q("SELECT value FROM meta WHERE key='tts_voice'").catch(() => ({ rows: [] }))).rows[0]?.value;
-  return (defVoice = VOICES.includes(v) && (!v.startsWith('azure') || azureOn()) ? v : 'auto');
+  return (defVoice = VOICES.includes(v) ? v : DEFAULT);
 }
 export async function setDefaultVoice(v) {
   if (!VOICES.includes(v)) throw new Error("صدای نامعتبر");
@@ -129,7 +120,7 @@ voiceRouter.use(async (req, res, next) => {
   if (h.length >= 120) return res.status(429).json({ error: 'تعداد درخواست‌های صوتی زیاد است.' });
   h.push(now); hits.set(k, h); next();
 });
-voiceRouter.use((req, res, next) => voiceApiOn() || (req.path === '/tts' && (piperAvailable() || azureOn())) ? next() : res.status(503).json({ error: 'گفتار API خاموش است' }));
+voiceRouter.use((req, res, next) => voiceApiOn() ? next() : res.status(503).json({ error: 'گفتار API خاموش است' }));
 
 // ---------- متن به گفتار ----------
 // GET تا عنصر <audio> صدا را همان‌طور که می‌رسد پخش کند (شروع پخش حدود ۱ ثانیه، نه پس از تولید کامل)
@@ -137,13 +128,16 @@ voiceRouter.get('/tts', async (req, res) => {
   const text = pronounce(sayNumbers(speakable(req.query.t))).slice(0, 900);
   if (!text) return res.status(400).json({ error: 'متن خالی است' });
   const userId = (await currentUser(req))?.id ?? null;
-  let voice = isServerVoice(String(req.query.v || '')) ? req.query.v : await getDefaultVoice();
-  if (!installedVoices().includes(voice) || !isServerVoice(voice)) voice = azureOn() ? 'azure-dilara' : 'piper-amir';
-  try { await sendVoice(res, text, voice, userId); }
-  catch (e) {
+  let voice = VOICES.includes(String(req.query.v || '')) ? req.query.v : await getDefaultVoice();
+  if (!installedVoices().includes(voice)) return res.status(503).json({ error: 'صدای هوش مصنوعی در دسترس نیست' });
+  try {
+    // کم‌مصرف: سقف روزانه‌ی حرف‌های ساخته‌شده (مدیر محدودیت ندارد)؛ پس از سقف، مرورگر خودش می‌خواند
+    if (V.ttsDailyChars > 0 && !(await isAdmin(req))
+      && (await today(`SELECT COALESCE(sum(chars),0)::int AS v FROM voice_log WHERE kind='tts' AND NOT cached AND at >= date_trunc('day', now())`)) >= V.ttsDailyChars)
+      return res.status(429).json({ error: 'سقف روزانه‌ی صدای هوش مصنوعی پر شده است' });
+    await sendVoice(res, text, voice, userId);
+  } catch (e) {
     console.error('[tts]', voice, e.cause?.code || e.message);
-    // دلارا در دسترس نبود ← امیر (رایگان، روی سرور)
-    if (voice !== 'piper-amir' && !res.headersSent) { try { return await sendVoice(res, text, 'piper-amir', userId); } catch {} }
     if (!res.headersSent) res.status(503).json({ error: 'تولید صدا ناموفق بود' });
   }
 });
@@ -155,24 +149,22 @@ async function sendVoice(res, text, voice, userId) {
     await logVoice('tts', voice, { chars: text.length, cached: true, userId });
     return res.set({ 'Content-Type': hit.mime, 'Cache-Control': 'private, max-age=86400', 'X-Cache': 'hit' }).send(hit.audio);
   }
-  const [audio, mime] = voice.startsWith('piper-') ? [await piperSynthesize(text, voice.slice(6)), 'audio/wav'] : [await azureSynthesize(text, voice), 'audio/mpeg'];
+  const [audio, mime] = [await aiSynthesize(text, AI_VOICE[voice]), 'audio/mpeg'];
   await logVoice('tts', voice, { chars: text.length, userId });
   res.set({ 'Content-Type': mime, 'Cache-Control': 'private, max-age=86400', 'X-Cache': 'miss' }).send(audio);
   await q('INSERT INTO tts_cache(hash, audio, mime) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [hash, audio, mime]).catch(() => {});
 }
 
-// صدای عصبی فارسی مایکروسافت (همان دلارا/فرید مرورگر Edge) از سرویس رسمی Azure Speech
-const xml = t => t.replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
-async function azureSynthesize(text, voice) {
-  const name = voice === 'azure-farid' ? 'fa-IR-FaridNeural' : 'fa-IR-DilaraNeural';
-  const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="fa-IR"><voice name="${name}"><prosody rate="-4%">${xml(text)}</prosody></voice></speak>`;
-  const r = await fetch(`https://${V.azureRegion}.tts.speech.microsoft.com/cognitiveservices/v1`, {
-    method: 'POST', body: ssml, signal: AbortSignal.timeout(20000),
-    headers: { 'Ocp-Apim-Subscription-Key': V.azureKey, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3', 'User-Agent': 'sabt-assistant' },
+// صدای ChatGPT (mp3 کم‌حجم؛ متن قبلاً با واژه‌نامه‌ی تلفظ اصلاح شده: رأی، هیأت، …)
+async function aiSynthesize(text, name) {
+  const r = await fetch(`${base()}/audio/speech`, {
+    method: 'POST', signal: AbortSignal.timeout(20000),
+    headers: { ...auth(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: V.ttsModel, voice: name, input: text, instructions: AI_STYLE, response_format: 'mp3' }),
   });
-  if (!r.ok) throw new Error('azure tts ' + r.status);
+  if (!r.ok) throw new Error('ai tts ' + r.status + ' ' + ((await r.json().catch(() => ({}))).error?.message || ''));
   const buf = Buffer.from(await r.arrayBuffer());
-  if (buf.length < 500) throw new Error('azure tts empty');
+  if (buf.length < 500) throw new Error('ai tts empty');
   return buf;
 }
 

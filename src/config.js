@@ -35,10 +35,8 @@ export const config = {
     engine: env('VOICE_ENGINE', 'api'),
     baseUrl: (env('VOICE_BASE_URL') || '').replace(/\/+$/, ''),      // خالی = همان AI_BASE_URL
     sttModel: env('STT_MODEL', 'gpt-4o-transcribe'),                // تبدیل گفتار به متن (حدود ۰٫۰۰۶ دلار برای هر دقیقه)
-    // صدای انسانی عصبی مایکروسافت (دلارا/فرید) روی سرور: فقط اگر کلید Azure Speech داده شود (پلن رایگان F0: ۵۰۰ هزار نویسه در ماه)
-    azureKey: env('AZURE_SPEECH_KEY'),
-    azureRegion: env('AZURE_SPEECH_REGION', 'westeurope'),
-    ttsDailyChars: num('TTS_DAILY_CHARS', 150000),
+    ttsModel: env('TTS_MODEL', 'gpt-4o-mini-tts'),                  // ارزان‌ترین مدل صدای OpenAI (حدود ۰٫۰۱۵ دلار برای هر دقیقه)
+    ttsDailyChars: num('TTS_DAILY_CHARS', 150000),                  // سقف روزانه‌ی حرف‌های تازه‌ساخته‌شده (کش‌شده‌ها حساب نمی‌شوند)
     sttDailySeconds: num('STT_DAILY_SECONDS', 7200),
   },
 

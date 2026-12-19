@@ -5,7 +5,6 @@ process.env.AVALAI_API_KEY = '';
 process.env.AI_BASE_URL = '';
 process.env.REFERENCE_DATE = '1405/09/24';
 process.env.CASES_MODEL = 'test-planner';
-process.env.PIPER_BIN = 'tests/__no_piper__';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -116,4 +115,16 @@ test('حدس مدل برای نام مبهم پذیرفته نمی‌شود («�
   const r = await ask('تعداد اقدامات نظری', P({ name: 'حمیدرضا نظری', facet: 'count' }));
   assert.equal(r.type, 'choose');
   assert.equal(r.options.length, 2);
+});
+
+test('سؤال‌های پیش‌فرض صفحه‌ی اول بدون فراخوانی مدل پاسخ می‌گیرند', async () => {
+  const { seedPlans, PRESET_PLANS } = await import('../src/cases/planner.js');
+  await seedPlans();
+  const before = calls;
+  for (const question of Object.keys(PRESET_PLANS)) {
+    const r = await answerCases(question, {});
+    assert.equal(r.route, 'plan-cache', question);
+    assert.ok(r.text || r.rows?.length, question);
+  }
+  assert.equal(calls, before);
 });

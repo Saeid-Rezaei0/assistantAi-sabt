@@ -166,6 +166,30 @@ function isFollowUp(question, prev) {
   return terms(question).length <= 4 && (/^(و|اگر|اگه|پس|حالا|اون|آن|این|در این صورت|بعدش|بعد)( |$)/.test(t) || /(?:[^\s]{2,}(ش|اش|شون)|(?<!\S)(اون|آن|این|همین))(?!\S)/.test(t));
 }
 
+// ---------- کارت‌های پیش‌فرض صفحه‌ی اول (باید با data-q در index.html یکی باشد) ----------
+// پاسخ کامل (با نمودار جریان و منابع) یک‌بار ساخته و کش می‌شود؛ از آن پس هر کاربر بدون هیچ توکنی جواب می‌گیرد.
+// فقط وقتی پاسخی در کش نباشد (اولین اجرا یا بعد از تغییر اسناد) ساخته می‌شود.
+export const LAW_CARDS = [
+  'فرآیند صدور سند در قالب قانون تعیین تکلیف چیست؟',
+  'کدام املاک خارج از شمول قانون تعیین تکلیف هستند؟',
+  'مهلت ارائه گزارش کارشناس چند روز است؟',
+  'اگر به رأی هیأت اعتراض داشته باشم چه باید بکنم؟',
+  'در چه صورتی می‌توان درخواست صدور سند در قالب قانون تعیین تکلیف داد؟',
+  'هزینه کارشناسی ساختمان ۳۵۰ متری چقدر است؟',
+];
+export async function warmLawCards() {
+  if (!hasAI()) return { warmed: 0, ready: 0 };
+  let warmed = 0, ready = 0;
+  for (const question of LAW_CARDS) {
+    try {
+      if (await cacheGet(norm(question))) { ready++; continue; }
+      const r = await answerLaw(question);
+      if (r?.answerable !== false && r?.type === 'rag' && !r.cached) { warmed++; ready++; }
+    } catch (e) { console.error('[warm] ', question, e.message); }
+  }
+  return { warmed, ready };
+}
+
 // ---------- ورودی اصلی ----------
 export async function answerLaw(question, { prev = '', mode = 'hybrid' } = {}) {
   const followUp = isFollowUp(question, prev);
