@@ -26,3 +26,9 @@ test('بدون کلید API گفتار API خاموش است و مسیرها 503
     assert.equal(s.status, 503);
   } finally { srv.close(); }
 });
+
+test('تلفظ: «رای هیات» ← «رأی هیأت»؛ «برای» و «دارای» دست نمی‌خورد', async () => {
+  const { pronounce } = await import('../src/voice.js');
+  assert.equal(pronounce('ابلاغ رای هیات برای دارای رای‌ها'), 'ابلاغ رأی هیأت برای دارای رأی‌ها');
+  assert.equal(pronounce('تایید شده؛ صورتجلسه کارشناسی؛ ثبت اسناد'), 'تأیید شده؛ صورت جلسه کارشناسی؛ ثبت اِسناد');
+});

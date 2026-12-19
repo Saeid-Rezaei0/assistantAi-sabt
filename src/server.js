@@ -13,7 +13,8 @@ import { tokensToday, reqCtx } from './llm.js';
 import { METHODS } from './rag/search.js';
 import { STEPS, STANDARD_FLOW } from './cases/steps.js';
 import { citation } from './sources.js';
-import { voiceRouter, voiceApiOn, voiceToday, VOICES, VOICE_LABELS, getDefaultVoice, setDefaultVoice } from './voice.js';
+import { piperAvailable } from './piper.js';
+import { voiceRouter, voiceApiOn, azureOn, installedVoices, voiceToday, VOICES, VOICE_LABELS, getDefaultVoice, setDefaultVoice } from './voice.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -72,12 +73,12 @@ async function rateLimit(req, res, next) {
 }
 
 app.post('/api/ask', rateLimit, async (req, res) => {
-  const { assistant, question, prev, mode } = req.body || {};
+  const { assistant, question, prev, subject, mode } = req.body || {};
   if (!['law', 'cases'].includes(assistant)) return res.status(400).json({ error: 'دستیار نامعتبر' });
   if (typeof question !== 'string' || !question.trim()) return res.status(400).json({ error: 'سؤال خالی است' });
   try {
     const u = await currentUser(req), ctx = { admin: !config.auth.enabled || u?.role === 'admin', overLimit: false };
-    const r = await reqCtx.run(ctx, () => ask({ assistant, question, prev: typeof prev === 'string' ? prev.slice(0, 300) : '', mode: METHODS.includes(mode) ? mode : 'hybrid', userId: u?.id ?? null }));
+    const r = await reqCtx.run(ctx, () => ask({ assistant, question, prev: typeof prev === 'string' ? prev.slice(0, 300) : '', subject: typeof subject === 'string' ? subject.slice(0, 80) : '', mode: METHODS.includes(mode) ? mode : 'hybrid', userId: u?.id ?? null }));
     // مدیر: سقف روزانه مانع نمی‌شود؛ فقط یک پیام هشدار همراه پاسخ می‌آید
     if (ctx.admin && config.dailyTokenLimit > 0) {
       const used = await tokensToday(), pct = Math.round(used / config.dailyTokenLimit * 100);
@@ -114,7 +115,7 @@ app.get('/api/meta', async (req, res) => {
   res.json({
     ai: hasAI(), auth: config.auth.enabled, user: u ? { name: u.name, role: u.role, phone: u.phone.slice(0, 4) + '•••' + u.phone.slice(-4) } : null, model: config.ai.answerModel, embedModel: config.ai.embedModel, index: idx, docs, methods: METHODS,
     cases: loadCases().cases.length, sections: allSections().length,
-    voice: { api: voiceApiOn(), tts: config.voice.ttsModel, stt: config.voice.sttModel, voice: await getDefaultVoice(), canPick: !config.auth.enabled || u?.role === 'admin', voices: VOICES.map(v => ({ id: v, label: VOICE_LABELS[v] })) },
+    voice: { api: voiceApiOn(), piper: piperAvailable(), azure: azureOn(), stt: config.voice.sttModel, voice: await getDefaultVoice(), canPick: !config.auth.enabled || u?.role === 'admin', voices: installedVoices().map(v => ({ id: v, label: VOICE_LABELS[v] })) },
     steps: Object.fromEntries(Object.entries(STEPS).map(([k, v]) => [k, { label: v.label, short: v.short, phase: v.phase }])), flow: STANDARD_FLOW,
   });
 });
@@ -149,7 +150,16 @@ async function start() {
   if (config.auth.enabled && !(await hasUsers())) console.warn('[auth] هیچ کاربری تعریف نشده: ADMIN_PHONE و ADMIN_NATIONAL_ID (و در صورت تمایل ADMIN_PASSWORD) را در .env بگذارید.');
   console.log(`[auth] ${config.auth.enabled ? 'ورود فعال' : 'ورود خاموش (AUTH=off)'} | پیامک: ${config.auth.smsDev ? 'آزمایشی (کد در لاگ)' : config.auth.faraz.apiKey ? 'فراز اس‌ام‌اس' : 'تنظیم نشده'}`);
   console.log(`[index] ${idx.chunks} chunks, ${idx.vectors} vectors | cases: ${cs.cases.length} | AI: ${hasAI() ? config.ai.answerModel + ' @ ' + config.ai.baseUrl : 'off (set OPENAI_API_KEY)'}`);
-  console.log(`[voice] ${voiceApiOn() ? `API: ${config.voice.sttModel} + ${config.voice.ttsModel} (${await getDefaultVoice()})` : 'مرورگر (رایگان)'}`);
+  console.log(`[voice] ${voiceApiOn() ? `STT: ${config.voice.sttModel} · TTS: ${azureOn() ? 'دلارا (Azure)' : ''}${piperAvailable() ? ' امیر (Piper)' : ''} (${await getDefaultVoice()})` : 'مرورگر (رایگان)'}`);
+  // بررسی رایگان در شروع: مدل‌های تنظیم‌شده روی این کلید وجود دارند؟ (مدل ناموجود قبلاً بی‌صدا باعث «نفهمیدن سؤال» می‌شد)
+  if (hasAI() && !config.ai.baseUrl.includes('avalai')) fetch(`${config.ai.baseUrl}/models`, { headers: { Authorization: `Bearer ${config.ai.apiKey}` }, signal: AbortSignal.timeout(10000) })
+    .then(r => r.json()).then(j => {
+      const ids = new Set((j.data || []).map(m => m.id)); if (!ids.size) return;
+      const want = { ANSWER_MODEL: config.ai.answerModel, CASES_MODEL: config.ai.casesModel, PLANNER_MODEL: config.ai.plannerModel, STT_MODEL: config.voice.sttModel };
+      const bad = Object.entries(want).filter(([, m]) => !ids.has(m));
+      if (bad.length) console.error('[models] ⚠️ این مدل‌ها روی کلید API موجود نیستند و کار نمی‌کنند: ' + bad.map(([k, m]) => `${k}=${m}`).join('، '));
+      else console.log('[models] همه‌ی مدل‌های تنظیم‌شده در دسترس‌اند ✓');
+    }).catch(() => {});
   app.listen(config.port, () => console.log(`[server] http://localhost:${config.port}`));
 }
 start().catch(e => { console.error('[startup]', e); process.exit(1); });

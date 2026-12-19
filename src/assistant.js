@@ -13,16 +13,19 @@ const HELP = {
   cases: 'من پرونده‌های فایل نمونه را تحلیل و با قانون، آیین‌نامه و مراحل اجرایی تطبیق می‌دهم؛ مثلاً: «مراحل پرونده‌ی سونیا میر را توضیح بده»، «پرونده‌های معطل کارشناسی» یا «آمار کلی پرونده‌ها».',
 };
 
-// آیا سؤالِ دستیار قوانین در واقع درباره‌ی پرونده‌هاست؟
-function looksLikeCases(question) {
+// آیا سؤالِ دستیار قوانین در واقع درباره‌ی پرونده‌هاست؟ (بدون هزینه؛ تا پاسخ حقوقی پرهزینه برای سؤال پرونده‌ای ساخته نشود)
+export function looksLikeCases(question) {
   if (findByNumbers(question).length) return true;
   const ppl = findByName(question);
-  if (ppl.some(p => p.exact || p.score === 1)) return true;
   const t = norm(question);
+  if (ppl.some(p => p.exact || p.score === 1)) return true;
+  // نام ناقص/غلط‌شنیده همراه با واژه‌های پرونده («اقدامات خانم میر»)
+  if (ppl.length && /(خانم|اقای|اقا|جناب|سرکار|پرونده|اقدامات|اقدام|مراحل|متقاضی)/.test(t)) return true;
+  if (/(پرونده ها|پرونده های|کدام پرونده|کدوم پرونده|چند پرونده|چند تا پرونده|لیست|فهرست|تعداد پرونده|امار|داشبورد|متقاضیان|اقدامات (انجام|ثبت))/.test(t) && /(تاریخ|تعداد|چند|کدام|کدوم|لیست|فهرست|اسامی|نام|کی|اولین|اخرین|شروع|تشکیل|امار|میانگین|معطل|بیشترین|کمترین)/.test(t)) return true;
   return !!localIntent(question) && /(پرونده ها|پرونده های|کدام پرونده|چند پرونده|چند تا پرونده|لیست|فهرست|تعداد پرونده|امار|داشبورد)/.test(t);
 }
 
-export async function ask({ assistant, question, prev = '', mode = 'hybrid', userId = null }) {
+export async function ask({ assistant, question, prev = '', subject = '', mode = 'hybrid', userId = null }) {
   const t0 = Date.now();
   const text = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   let r;
@@ -30,7 +33,7 @@ export async function ask({ assistant, question, prev = '', mode = 'hybrid', use
   if (!text) r = { type: 'text', text: HELP[assistant], spoken: HELP[assistant], route: 'local' };
   else if (st) r = { type: 'text', text: st, spoken: st, route: 'local' };
   else if (assistant === 'cases') {
-    r = await answerCases(text);
+    r = await answerCases(text, { prev, subject });
     if (!r) {
       // نه پرونده‌ای بود، نه تحلیل گروهی: اگر سؤال حقوقی است به دستیار قوانین هدایت شود؛ وگرنه «امکان پاسخگویی…»
       const s = await search(text, { mode: 'hybrid' }).catch(() => null);

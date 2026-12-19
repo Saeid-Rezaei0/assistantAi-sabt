@@ -20,6 +20,7 @@ export async function initDb() {
   if (cur && cur !== sig) {
     console.log(`[db] embedding model changed (${cur} → ${sig}); rebuilding vectors`);
     await q('DROP TABLE IF EXISTS qa_cache, emb_cache, chunk_terms, chunks, sections CASCADE');
+    await q("DELETE FROM meta WHERE key='corpus_version'"); // تا ensureIndex حتماً ایندکس را با مدل جدید از نو بسازد
   }
 
   await q(`CREATE TABLE IF NOT EXISTS documents (

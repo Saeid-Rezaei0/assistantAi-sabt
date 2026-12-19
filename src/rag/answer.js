@@ -162,7 +162,8 @@ function joinWindows(parts) {
 function isFollowUp(question, prev) {
   if (!prev) return false;
   const t = norm(question);
-  return terms(question).length <= 3 && (/^(و|اگر|پس|حالا|اون|آن|این|در این صورت|بعدش|بعد)\b/.test(t) || /(ش|اش|ان|اون|آن|این)( |$)/.test(t) || terms(question).length <= 2);
+  // فقط با نشانه‌ی پیرو («مهلتش؟»، «و اگر…»)؛ سؤال کوتاه مستقل («تصمیم هیأت») پیرو نیست و از کش جواب می‌گیرد
+  return terms(question).length <= 4 && (/^(و|اگر|اگه|پس|حالا|اون|آن|این|در این صورت|بعدش|بعد)( |$)/.test(t) || /(?:[^\s]{2,}(ش|اش|شون)|(?<!\S)(اون|آن|این|همین))(?!\S)/.test(t));
 }
 
 // ---------- ورودی اصلی ----------

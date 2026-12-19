@@ -536,3 +536,38 @@ body.t-cases .msg.me .b{background:var(--c1)}
 .log::-webkit-scrollbar-thumb:hover{background:rgba(15,23,42,.24)}
 @media(max-width:620px){body::before,body::after{animation:none}.card:hover{transform:none}.msg.me{animation-duration:.3s}}
 @media(prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
+
+/* v14: پاسخ کوتاه و دقیق */
+.msg .b .fact-line{font-size:15px;line-height:1.9;margin:0}
+.facts{list-style:none;margin:10px 0 2px;padding:0;display:grid;gap:4px}
+.facts li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:7px 12px;border-radius:10px;background:color-mix(in srgb,var(--c1,#5558e8) 5%,transparent);border:1px solid color-mix(in srgb,var(--c1,#5558e8) 10%,transparent)}
+.facts li .k{flex:1 1 180px;min-width:0}
+.facts li .v{font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.facts li .n{font-size:12px;color:var(--muted)}
+.facts li.go{cursor:pointer;transition:background .25s var(--ease,ease)}
+.facts li.go:hover,.facts li.go:focus-visible{background:color-mix(in srgb,var(--c1,#5558e8) 12%,transparent)}
+.fact-item{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line,#e5e7eb)}
+.fact-item .fact-t{font-size:12.5px;color:var(--muted);margin-bottom:2px}
+
+/* v15: ضبط و ارسال (مثل ChatGPT) */
+.composer.recording textarea,.composer.recording .send{display:none}
+.recbar{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:44px;padding:0 4px;animation:recIn .35s var(--spring,ease) both}
+.recbar[hidden]{display:none}
+.recbar canvas{flex:1;min-width:0;height:30px;color:var(--c1,#5558e8)}
+.rec-time{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted);min-width:34px;text-align:center}
+.rec-x,.rec-ok{flex:none;width:38px;height:38px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center;transition:transform .2s var(--spring,ease),background .2s}
+.rec-x{background:var(--soft);color:var(--text)}
+.rec-ok{background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff}
+.rec-x svg,.rec-ok svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.rec-x:hover,.rec-ok:hover{transform:scale(1.08)}
+.recbar[data-state="busy"] canvas{opacity:.35;transition:opacity .3s}
+.recbar[data-state="busy"] .rec-ok{pointer-events:none;background:var(--soft)}
+.recbar[data-state="busy"] .rec-ok svg{display:none}
+.recbar[data-state="busy"] .rec-ok::after{content:"";width:16px;height:16px;border-radius:50%;border:2px solid var(--c1,#5558e8);border-top-color:transparent;animation:spin .8s linear infinite}
+.composer.recording .mic#micBtn{background:#ef4444;color:#fff;box-shadow:0 0 0 0 rgba(239,68,68,.45);animation:recPulse 1.6s ease-out infinite}
+.live-btn svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+@keyframes recIn{from{opacity:0;transform:scaleX(.92)}to{opacity:1;transform:none}}
+@keyframes recPulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.45)}100%{box-shadow:0 0 0 12px rgba(239,68,68,0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:560px){.composer.recording .live-btn{display:none}.rec-x,.rec-ok{width:36px;height:36px}}
+@media (prefers-reduced-motion:reduce){.composer.recording .mic#micBtn{animation:none}.recbar{animation:none}}

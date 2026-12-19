@@ -99,19 +99,29 @@ t('سؤال پرونده در تب قوانین → هدایت به تب پرو�
   assert.equal(r.target, 'cases');
 });
 
-t('نمونه‌ی مستند: «مراحل اقدامات خانم سونیا میر را توضیح بده»', async () => {
+t('نمونه‌ی مستند: «مراحل اقدامات خانم سونیا میر را توضیح بده» → فقط فهرست اقدامات با تاریخ', async () => {
   const r = await cases('مراحل اقدامات خانم سونیا میر را توضیح بده');
-  assert.equal(r.type, 'case');
-  assert.equal(r.focus, 'timeline');
-  assert.equal(r.case.name, 'سونیا میر');
-  assert.equal(r.case.timeline.length, 8);
-  assert.ok(r.case.checks.every(c => c.cites.length || !c.refs.length), 'هر بررسی ارجاع قابل‌کلیک دارد');
+  assert.equal(r.type, 'fact');
+  assert.equal(r.facet, 'timeline');
+  assert.equal(r.name, 'سونیا میر');
+  assert.equal(r.rows.length, 8);
+  assert.ok(!r.chart && !r.checks, 'بدون نمودار و تطبیق وقتی خواسته نشده');
 });
 
-t('پرسش فیلدی: شماره همراه', async () => {
+t('گزارش کامل فقط با درخواست صریح یا نام تنها', async () => {
+  const r = await cases('گزارش کامل پرونده سونیا میر');
+  assert.equal(r.type, 'case');
+  assert.equal(r.case.timeline.length, 8);
+  assert.ok(r.case.checks.every(c => c.cites.length || !c.refs.length), 'هر بررسی ارجاع قابل‌کلیک دارد');
+  assert.equal((await cases('سونیا میر')).type, 'case');
+});
+
+t('پرسش فیلدی: شماره همراه → فقط همان شماره', async () => {
   const r = await cases('شماره تلفن سونیا میر');
-  assert.equal(r.focus, 'phone');
-  assert.match(r.field, /۰۹/);
+  assert.equal(r.type, 'fact');
+  assert.equal(r.facet, 'phone');
+  assert.match(r.text, /^شماره‌ی همراه سونیا میر: ۰۹/);
+  assert.ok(!r.rows && !r.checks);
 });
 
 t('تب پرونده‌ها: سؤال حقوقی → هدایت، سؤال نامربوط → امتناع', async () => {

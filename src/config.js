@@ -21,8 +21,9 @@ export const config = {
     apiKey,
     baseUrl: (env('AI_BASE_URL') || (env('AVALAI_API_KEY') && !env('OPENAI_API_KEY') ? 'https://api.avalai.ir/v1' : 'https://api.openai.com/v1')).replace(/\/+$/, ''),
     answerModel: env('ANSWER_MODEL', 'gpt-4.1-mini'),
-    plannerModel: env('PLANNER_MODEL', 'gpt-4.1-nano'),
-    embedModel: env('EMBED_MODEL', 'text-embedding-3-small'),
+    plannerModel: env('PLANNER_MODEL', 'gpt-4.1-mini'),
+    casesModel: env('CASES_MODEL', 'gpt-4.1-mini'),                 // فهم سؤال‌های دستیار پرونده‌ها (دقیق‌تر از nano، هر سؤال ~۰٫۰۰۰۵ دلار؛ سؤال تکراری رایگان)
+    embedModel: env('EMBED_MODEL', 'text-embedding-3-large'),
     embedDims: num('EMBED_DIMS', 1536),
     embedBaseUrl: (env('EMBED_BASE_URL') || '').replace(/\/+$/, ''), // اگر خالی باشد همان AI_BASE_URL
     maxAnswerTokens: num('MAX_ANSWER_TOKENS', 700),
@@ -33,10 +34,10 @@ export const config = {
   voice: {
     engine: env('VOICE_ENGINE', 'api'),
     baseUrl: (env('VOICE_BASE_URL') || '').replace(/\/+$/, ''),      // خالی = همان AI_BASE_URL
-    ttsModel: env('TTS_MODEL', 'gpt-4o-mini-tts'),                   // حدود ۰٫۰۱۵ دلار برای هر دقیقه صدا
-    ttsVoice: env('TTS_VOICE', 'marin'),
-    ttsInstructions: env('TTS_INSTRUCTIONS', 'You are a warm, friendly native Persian (Farsi) woman from Tehran, speaking naturally in a relaxed conversation, not reading a script. Use a natural Tehrani accent and everyday spoken rhythm: vary your pitch and emphasis, smile slightly, and breathe naturally between phrases. Never sound robotic, flat, or like a news reader; never use an English or Arabic accent. Pace: calm and slightly unhurried, with short natural pauses at commas and sentence ends. Pronounce correctly: پرونده = par-vân-deh, تکلیف = tak-lif, ثبت = sabt, اسناد = es-nâd, املاک = am-lâk, هیئت = hey-at, ماده = mâd-deh, تبصره = tab-sa-reh, کارشناس = kâr-she-nâs. Read numbers and dates as natural Persian words.'),
-    sttModel: env('STT_MODEL', 'gpt-4o-mini-transcribe'),            // حدود ۰٫۰۰۳ دلار برای هر دقیقه
+    sttModel: env('STT_MODEL', 'gpt-4o-transcribe'),                // تبدیل گفتار به متن (حدود ۰٫۰۰۶ دلار برای هر دقیقه)
+    // صدای انسانی عصبی مایکروسافت (دلارا/فرید) روی سرور: فقط اگر کلید Azure Speech داده شود (پلن رایگان F0: ۵۰۰ هزار نویسه در ماه)
+    azureKey: env('AZURE_SPEECH_KEY'),
+    azureRegion: env('AZURE_SPEECH_REGION', 'westeurope'),
     ttsDailyChars: num('TTS_DAILY_CHARS', 150000),
     sttDailySeconds: num('STT_DAILY_SECONDS', 7200),
   },
@@ -44,7 +45,7 @@ export const config = {
   rag: {
     topK: num('RAG_TOP_K', 14),            // تعداد قطعه‌ی نهایی
     contextChars: num('RAG_CONTEXT_CHARS', 9000), // سقف متن ارسالی به مدل (کنترل مصرف توکن)
-    minVectorSim: num('RAG_MIN_SIM', 0.30),      // کمتر از این یعنی سؤال به اسناد ربط ندارد
+    minVectorSim: num('RAG_MIN_SIM', 0.40),      // کمتر از این یعنی سؤال به اسناد ربط ندارد (تنظیم‌شده برای text-embedding-3-large روی ۵۸ سؤال مرتبط و ۱۸ نامرتبط)
     semanticCacheSim: num('SEMANTIC_CACHE_SIM', 0.97),
   },
 

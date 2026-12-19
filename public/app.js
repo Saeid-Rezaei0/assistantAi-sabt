@@ -182,12 +182,14 @@ async function ask(question, { t = tab, voice = false } = {}) {
   setState('در حال پردازش…', 'thinking');
   let r;
   try {
-    const res = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assistant: t, question, prev: TABS[t].prev, mode: $('modeSel').value }) });
+    const res = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assistant: t, question, prev: TABS[t].prev, subject: TABS[t].subject || '', mode: $('modeSel').value }) });
     if (res.status === 401) { location.href = '/login.html'; return null; }
     r = await res.json();
     if (!res.ok) r = { type: 'error', text: r.error || 'خطا در پردازش', spoken: r.error };
   } catch (e) { r = { type: 'error', text: 'ارتباط با سرور برقرار نشد.', spoken: 'ارتباط با سرور برقرار نشد.' }; }
   TABS[t].prev = question;
+  // موضوع گفتگو (نام متقاضی) برای سؤال پیرو: «اولین اقدامش؟»
+  if (r?.subject) TABS[t].subject = r.subject; else if (['cases', 'overview'].includes(r?.type)) TABS[t].subject = '';
   const msg = wait.parentElement;
   msg.classList.remove('pending');
   wait.replaceChildren();
@@ -195,7 +197,7 @@ async function ask(question, { t = tab, voice = false } = {}) {
   // هشدار مصرف (فقط برای مدیر؛ مانع پاسخ نیست)
   if (r.notice) { const n = document.createElement('div'); n.className = 'notice'; n.setAttribute('role', 'status'); n.textContent = '⚠️ ' + r.notice; wait.append(n); }
   addSayBtn(wait, r);
-  if (['case', 'cases', 'overview', 'multi', 'rag'].includes(r.type)) msg.classList.add('wide');
+  if (['case', 'cases', 'overview', 'multi', 'rag'].includes(r.type) || (r.type === 'fact' && (r.chart || r.checks || r.items))) msg.classList.add('wide');
   // پاسخ «نوشته» می‌شود و صفحه همراه آخرین خط پایین می‌رود
   reveal(wait);
   setState(voiceOn ? 'بپرسید، گوش می‌دهم…' : 'آماده', voiceOn ? 'listening' : '');
@@ -208,6 +210,7 @@ function render(r, el, t) {
   switch (r.type) {
     case 'rag': return renderRag(r, el);
     case 'case': return renderCase(r, el);
+    case 'fact': return renderFact(r, el, t);
     case 'multi': return renderMulti(r, el);
     case 'cases': return renderList(r, el);
     case 'overview': return renderOverview(r, el);
@@ -218,10 +221,10 @@ function render(r, el, t) {
       el.append(o); return;
     }
     case 'redirect': {
-      el.append(h('p', 'summary', r.text));
-      const b = h('button', 'btn', r.target === 'law' ? 'پرسیدن از دستیار قوانین و مقررات' : 'پرسیدن از دستیار تحلیل پرونده‌ها');
-      b.type = 'button'; b.onclick = () => { setTab(r.target); ask(r.q, { t: r.target }); };
-      el.append(b); return;
+      // خودکار به دستیار درست می‌رود و همان‌جا جواب می‌گیرد
+      el.append(h('p', 'summary muted', (r.target === 'law' ? '↪ پاسخ در «دستیار قوانین و مقررات»' : '↪ پاسخ در «دستیار تحلیل پرونده‌ها»')));
+      if (!r._auto) { r._auto = true; setTimeout(() => { if (!voiceOn) { setTab(r.target); ask(r.q, { t: r.target }); } }, 350); }
+      return;
     }
     case 'refuse': { const p = h('div', 'refusal', r.text); el.append(p); return; }
     default: el.append(h('p', 'summary', r.text || ''));
@@ -239,10 +242,10 @@ function refChip(ref, label, methods) {
 
 function metaBadges(r) {
   const m = h('div', 'meta');
-  const route = { cache: ['از حافظه‌ی پاسخ‌ها · بدون مصرف توکن', 'green'], 'semantic-cache': ['از حافظه‌ی معنایی · بدون مصرف توکن', 'green'], lookup: ['متن عین سند · بدون مصرف توکن', 'green'], extractive: ['حالت بدون هوش مصنوعی · متن عین سند', 'amber'], local: ['تحلیل قطعی · بدون مصرف توکن', 'green'] }[r.route];
+  const route = { cache: ['از حافظه‌ی پاسخ‌ها · بدون مصرف توکن', 'green'], 'semantic-cache': ['از حافظه‌ی معنایی · بدون مصرف توکن', 'green'], lookup: ['متن عین سند · بدون مصرف توکن', 'green'], extractive: ['حالت بدون هوش مصنوعی · متن عین سند', 'amber'], local: ['پاسخ از داده‌ها · بدون مصرف توکن', 'green'], 'plan-cache': ['پاسخ از داده‌ها · فهم سؤال از حافظه · بدون مصرف توکن', 'green'] }[r.route];
   if (route) m.append(h('span', 'badge ' + route[1], route[0]));
   else if (r.usage?.total_tokens) m.append(h('span', 'badge', `${fa(r.usage.total_tokens)} توکن`));
-  if (r.route === 'ai' && r.type !== 'rag') m.append(h('span', 'badge', 'فهم سؤال با هوش مصنوعی'));
+  if (r.route === 'ai' && r.type !== 'rag') m.append(h('span', 'badge', r.modelAnswer ? 'پاسخ هوش مصنوعی از روی داده‌های پرونده' : 'پاسخ از داده‌ها · فهم سؤال با هوش مصنوعی'));
   if (r.grounding && !r.grounding.ok) m.append(h('span', 'badge amber', `⚠ عدد ${r.grounding.ungrounded.map(fa).join('، ')} در منابع یافت نشد؛ با متن ماده تطبیق دهید`));
   if (r.fuzzy) m.append(h('span', 'badge amber', 'نام با تطبیق تقریبی پیدا شد'));
   if (r.ms != null) m.append(h('span', 'badge', `${fa(r.ms)} میلی‌ثانیه`));
@@ -316,37 +319,11 @@ function caseBody(c, focus, fieldText) {
   );
   frag.append(k);
 
-  const secTimeline = h('div', 'section');
-  if (c.timeline.length) {
-    const h4 = h('h4', null, 'خط زمانی پرونده '); h4.append(h('small', null, '(Life Line — روی هر نقطه نگه دارید)'));
-    secTimeline.append(h4);
-    // خط سقف ۶ ماه فقط وقتی معنا دارد که تصمیمی نگرفته یا از سقف گذشته باشد (وگرنه محور زمان بی‌دلیل کش می‌آید)
-    const six = c.marks?.sixMonths && (!c.flags.decided || c.flags.overdue);
-    const refs = six ? [{ ts: c.marks.sixMonths.ts, label: 'سقف ۶ ماه' }] : [];
-    const bands = c.marks?.expertWindow ? [{ ...c.marks.expertWindow, label: 'مهلت ۲۰ روزه‌ی کارشناس' }] : [];
-    const tl = c.timeline.map(t => ({ ...t, short: short(t) }));
-    secTimeline.append(lifeline(tl, { refs, bands, ariaLabel: 'خط زمانی اقدامات پرونده' }));
-    const gaps = c.timeline.map((t, i) => ({ ...t, from: c.timeline[i - 1] })).filter(t => t.gapDays != null && t.from);
-    if (gaps.length > 1) {
-      const h5 = h('h4', null, 'فاصله‌ی هر اقدام از اقدام قبلی '); h5.append(h('small', null, '(روز)'));
-      const sub = h('div', 'section'); sub.append(h5);
-      sub.append(hbar(gaps, { label: g => `${fa(g.order)}. ${short(g)}`, value: g => g.gapDays, unit: 'روز', ariaLabel: 'فاصله‌ی هر اقدام از اقدام قبلی',
-        tipLines: g => [`${g.from.label} ← ${g.label}`, `${fa(g.gapDays)} روز`] }));
-      secTimeline.append(sub);
-    }
-  } else secTimeline.append(h('h4', null, 'هنوز اقدامی برای این پرونده ثبت نشده است.'));
+  const secTimeline = timelineSection(c);
 
   const secChecks = h('div', 'section');
   const h4c = h('h4', null, 'تطبیق با قانون، آیین‌نامه و مراحل اجرایی'); secChecks.append(h4c);
-  const ul = h('ul', 'checks');
-  for (const ch of c.checks) {
-    const li = h('li', 'check ' + ch.status);
-    const [ic, lbl] = STATUS_ICON[ch.status];
-    const t = h('div', 't'); t.append(ch.title, h('span', 'lbl', lbl));
-    li.append(h('span', 'ic', ic), t, h('div', 'd', ch.detail));
-    if (ch.cites?.length) { const cs = h('div', 'cites'); for (const ci of ch.cites) cs.append(refChip(ci.ref, ci.label)); li.append(cs); }
-    ul.append(li);
-  }
+  const ul = checksList(c.checks);
   secChecks.append(ul);
 
   const secFlow = h('div', 'section');
@@ -367,6 +344,65 @@ function caseBody(c, focus, fieldText) {
   return frag;
 }
 const short = t => meta?.steps?.[t.step]?.short || t.label;
+function timelineSection(c) {
+  const secTimeline = h('div', 'section');
+  if (c.timeline.length) {
+    const h4 = h('h4', null, 'خط زمانی پرونده '); h4.append(h('small', null, '(Life Line — روی هر نقطه نگه دارید)'));
+    secTimeline.append(h4);
+    // خط سقف ۶ ماه فقط وقتی معنا دارد که تصمیمی نگرفته یا از سقف گذشته باشد (وگرنه محور زمان بی‌دلیل کش می‌آید)
+    const six = c.marks?.sixMonths && (!c.flags.decided || c.flags.overdue);
+    const refs = six ? [{ ts: c.marks.sixMonths.ts, label: 'سقف ۶ ماه' }] : [];
+    const bands = c.marks?.expertWindow ? [{ ...c.marks.expertWindow, label: 'مهلت ۲۰ روزه‌ی کارشناس' }] : [];
+    const tl = c.timeline.map(t => ({ ...t, short: short(t) }));
+    secTimeline.append(lifeline(tl, { refs, bands, ariaLabel: 'خط زمانی اقدامات پرونده' }));
+    const gaps = c.timeline.map((t, i) => ({ ...t, from: c.timeline[i - 1] })).filter(t => t.gapDays != null && t.from);
+    if (gaps.length > 1) {
+      const h5 = h('h4', null, 'فاصله‌ی هر اقدام از اقدام قبلی '); h5.append(h('small', null, '(روز)'));
+      const sub = h('div', 'section'); sub.append(h5);
+      sub.append(hbar(gaps, { label: g => `${fa(g.order)}. ${short(g)}`, value: g => g.gapDays, unit: 'روز', ariaLabel: 'فاصله‌ی هر اقدام از اقدام قبلی',
+        tipLines: g => [`${g.from.label} ← ${g.label}`, `${fa(g.gapDays)} روز`] }));
+      secTimeline.append(sub);
+    }
+  } else secTimeline.append(h('h4', null, 'هنوز اقدامی برای این پرونده ثبت نشده است.'));
+
+  return secTimeline;
+}
+function checksList(checks) {
+  const ul = h('ul', 'checks');
+  for (const ch of checks) {
+    const li = h('li', 'check ' + ch.status);
+    const [ic, lbl] = STATUS_ICON[ch.status];
+    const t = h('div', 't'); t.append(ch.title, h('span', 'lbl', lbl));
+    li.append(h('span', 'ic', ic), t, h('div', 'd', ch.detail));
+    if (ch.cites?.length) { const cs = h('div', 'cites'); for (const ci of ch.cites) cs.append(refChip(ci.ref, ci.label)); li.append(cs); }
+    ul.append(li);
+  }
+  return ul;
+}
+
+// ---------- دستیار ۲: پاسخ کوتاه (فقط همان چیزی که پرسیده شده) ----------
+function factBody(r, el, t) {
+  el.append(h('p', 'summary fact-line', r.text));
+  if (r.rows?.length) {
+    const ol = h('ol', 'facts');
+    for (const x of r.rows) {
+      const li = h('li'); li.append(h('span', 'k', x.k), h('span', 'v', x.v)); if (x.n) li.append(h('span', 'n', x.n));
+      if (x.q) { li.classList.add('go'); li.tabIndex = 0; li.onclick = () => ask(x.q, { t }); }
+      ol.append(li);
+    }
+    el.append(ol);
+  }
+  if (r.checks?.length) el.append(checksList(r.checks));
+  if (r.chart && r.case?.timeline?.length) el.append(timelineSection(r.case));
+}
+function renderFact(r, el, t) {
+  if (r.items) {
+    el.append(h('p', 'summary', r.text));
+    for (const it of r.items) { const box = h('div', 'fact-item'); box.append(h('div', 'fact-t', it.title)); factBody({ ...it, text: it.text }, box, t); el.append(box); }
+  } else factBody(r, el, t);
+  el.append(metaBadges(r));
+}
+
 
 function renderCase(r, el) {
   el.append(caseBody(r.case, r.focus, r.field));
@@ -390,7 +426,7 @@ function renderList(r, el) {
   if (r.cites?.length) { const o = h('div', 'opts'); o.append(h('span', 'badge', 'مبنا:')); for (const c of r.cites) o.append(refChip(c.ref, c.label)); el.append(o); }
   if (!r.rows.length) { el.append(metaBadges(r)); return; }
   const openCase = row => ask(`پرونده ${row.fileNo}`, { t: 'cases' });
-  if (r.metric) {
+  if (r.metric && r.chart) {
     const unit = 'روز';
     const sec = h('div', 'section');
     const rl = r.limit ? [{ value: r.limit, label: r.kind === 'fast' ? '۱ ماه' : 'مهلت ' + fa(r.limit) + ' روز' }] : [];
@@ -413,6 +449,8 @@ function renderOverview(r, el) {
   k.append(kpi('کل پرونده‌ها', fa(o.total), `${fa(o.people)} متقاضی`, true), kpi('میانگین تأیید تا تصمیم', fa(o.avgApproveToDecision ?? 0) + ' روز', `میانه ${fa(o.medianApproveToDecision ?? 0)} روز · ${fa(o.decidedCount)} پرونده`),
     kpi('بیش از ۶ ماه', fa(o.overdue), 'بند ۳-۲'), kpi('معطل کارشناسی', fa(o.awaitingExpert), 'بند ۳-۱'));
   el.append(k);
+  // نمودارها فقط وقتی خواسته شده («نمودار/داشبورد/توزیع…»)
+  if (!r.chart) { el.append(metaBadges(r)); return; }
 
   const st = Object.entries(o.byStage).sort((a, b) => b[1] - a[1]);
   const parts = st.slice(0, 7).map(([label, value], i) => ({ label, value, color: SERIES[i] }));
@@ -530,21 +568,40 @@ let voiceOn = false, phase = 'off';            // off | listening | recording | 
 let mic = null, vadTimer = null, rec = null, recog = null, lastSpoken = '';
 let sayTok = 0, curAudio = null;
 const liveMe = $('liveMe'), liveBot = $('liveBot');
-const useApiTts = () => !!meta?.voice?.api && $('voiceSel').value !== 'browser';
+// صدای مرورگر فارسی «طبیعی» (دلارا/فرید در Edge): رایگان و با لهجه‌ی بومی
+const naturalFa = () => { try { return speechSynthesis.getVoices().find(v => (/^fa(-|$)/i.test(v.lang) || /persian|farsi/i.test(v.name)) && /natural|online/i.test(v.name)) || null; } catch { return null; } };
+// خروجی: 'browser' یا شناسه‌ی صدای سرور (piper-amir یا صدای OpenAI)
+// خودکار: دلارا (اگر مرورگر Edge دارد، رایگان؛ وگرنه از سرور با Azure) ← امیر (Piper روی سرور)
+function ttsEngine() {
+  const v = $('voiceSel').value, mv = meta?.voice || {};
+  const server = mv.azure ? 'azure-dilara' : mv.piper ? 'piper-amir' : 'browser';
+  if (v === 'browser') return 'browser';
+  if (v === 'auto') return naturalFa() ? 'browser' : server;
+  if (v.startsWith('azure')) return mv.azure ? v : naturalFa() ? 'browser' : server;
+  if (v.startsWith('piper-')) return mv.piper ? v : 'browser';
+  return server;
+}
+// تلفظ درست («رای هیات» در داده‌ها ← «رأی هیأت»)؛ همان فهرست سرور
+const FA = '\u0600-\u06FF';
+const LEXICON = [[new RegExp(`(^|[^${FA}])رای(?=$|[^${FA}])`, 'g'), '$1رأی'], [new RegExp(`(^|[^${FA}])هیات`, 'g'), '$1هیأت'], [/تایید/g, 'تأیید'], [/صورت ?جلسه/g, 'صورت جلسه'], [new RegExp(`(^|[^${FA}])اسناد(?=$|[^${FA}])`, 'g'), '$1اِسناد']];
+const pronounce = t => LEXICON.reduce((x, [re, to]) => x.replace(re, to), t);
+const useApiTts = () => ttsEngine() !== 'browser';
 const useApiStt = () => !!meta?.voice?.api && $('sttSel').value === 'api';
 const rate = () => +$('rateSel').value || 1;
 const note = text => { addMsg(tab, 'bot').textContent = text; };
 
+try { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => {}); } catch {} // فهرست صداهای مرورگر زودتر بارگذاری شود
 function initVoiceSettings() {
   const v = meta?.voice;
-  if (v?.api) {
-    for (const o of v.voices) $('voiceSel').append(new Option(o.label, o.id));
-    $('sttSel').prepend(new Option('هوش مصنوعی (دقیق‌تر)', 'api'));
+  $('voiceSel').replaceChildren();
+  for (const o of v?.voices || [{ id: 'auto', label: 'خودکار' }]) {
+    $('voiceSel').append(new Option(o.label, o.id));
   }
+  if (v?.api) $('sttSel').prepend(new Option('هوش مصنوعی (دقیق‌تر)', 'api'));
   const pick = (el, key, def) => { el.value = store.get(key, def); if (!el.value) el.value = def; el.onchange = () => store.set(key, el.value); };
   // صدای دستیار را مدیر برای همه تعیین می‌کند؛ کاربران عادی همان صدا را می‌شنوند و فقط می‌بینند
   const vs = $('voiceSel');
-  vs.value = v?.api ? v.voice : 'browser'; if (!vs.value) vs.value = 'browser';
+  vs.value = v?.voice || 'auto'; if (!vs.value) vs.value = 'auto';
   if (v?.canPick) {
     vs.title = 'صدای انتخاب‌شده برای همه‌ی کاربران پیش‌فرض می‌شود';
     vs.addEventListener('change', async () => {
@@ -580,7 +637,7 @@ function haltAudio() {
 }
 function stopSpeaking() { sayTok++; haltAudio(); }
 async function speak(text) {
-  text = String(text || '').trim();
+  text = pronounce(String(text || '').trim());
   if (!text) return;
   haltAudio();
   const tok = ++sayTok;
@@ -589,7 +646,7 @@ async function speak(text) {
   if (useApiTts()) await speakApi(parts, tok); else await speakBrowser(parts, tok);
 }
 function ttsAudio(t) {
-  const a = new Audio(`/api/voice/tts?${new URLSearchParams({ t, v: $('voiceSel').value })}`);
+  const a = new Audio(`/api/voice/tts?${new URLSearchParams({ t, v: ttsEngine() })}`);
   a.preload = 'auto';
   return a;
 }
@@ -617,7 +674,7 @@ function speakBrowser(parts, tok) {
     if (!('speechSynthesis' in window)) return resolve();
     const faV = speechSynthesis.getVoices().filter(v => /^fa(-|$)/i.test(v.lang) || /persian|farsi/i.test(v.name));
     if (!faV.length) { noVoiceNote(); return resolve(); }
-    const voice = faV.find(v => /natural|online/i.test(v.name)) || faV[0];
+    const voice = naturalFa() || faV.find(v => /dilara|farid/i.test(v.name)) || faV[0];
     parts.reduce((p, c) => p.then(() => new Promise(res => {
       if (tok !== sayTok) return res();
       if (voiceOn) liveBot.textContent = c;
@@ -647,7 +704,8 @@ function addSayBtn(el, r) {
 }
 
 // ---------- شنیدن: میکروفون و تشخیص فعالیت صوتی ----------
-const VAD = { tick: 40, endSilence: 850, minSpeech: 280, maxUtter: 30000, bargeHold: 280 };
+// پایان جمله پس از ۱٫۳ ثانیه سکوت (مکث‌های کوتاه وسط جمله قطعش نمی‌کند)؛ صدای کوتاه‌تر از ۰٫۵ ثانیه (سرفه، پژواک) فرستاده نمی‌شود
+const VAD = { tick: 40, endSilence: 1300, minSpeech: 500, maxUtter: 30000, bargeHold: 450 };
 let vad = { start: 0, lastVoice: 0, voiced: 0, loud: 0 };
 async function openMic() {
   if (mic) return;
@@ -801,7 +859,7 @@ async function startVoice() {
   try { await openMic(); }
   catch (e) { note(e.name === 'NotAllowedError' ? '⚠️ اجازه‌ی میکروفون داده نشده است.' : '⚠️ میکروفون در دسترس نیست.'); return; }
   voiceOn = true;
-  $('micBtn').classList.add('on');
+  $('liveBtn').classList.add('on');
   $('live').hidden = false;
   liveMe.textContent = '';
   liveBot.textContent = 'سلام؛ بفرمایید، گوش می‌دهم.';
@@ -817,12 +875,109 @@ function stopVoice() {
   try { if (rec) { rec.onstop = null; rec.stop(); } } catch {}
   rec = null;
   closeMic();
-  $('micBtn').classList.remove('on');
+  $('liveBtn').classList.remove('on');
   $('live').hidden = true;
   setState('گفتگوی صوتی متوقف شد');
 }
-const toggleVoice = () => voiceOn ? stopVoice() : startVoice();
-$('micBtn').onclick = toggleVoice;
+const toggleVoice = () => { if (dict) finishDictation(false); return voiceOn ? stopVoice() : startVoice(); };
+$('liveBtn').onclick = toggleVoice;
+
+// ======== ضبط و ارسال (مثل ChatGPT): میکروفون ← ضبط با موج زنده ← ✓ ← متن ← ارسال ========
+let dict = null;
+const fmtT = s => fa(`${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+function recUI(on, state = '') {
+  $('form').classList.toggle('recording', on);
+  $('recBar').hidden = !on;
+  $('recBar').dataset.state = state;
+  $('micBtn').classList.toggle('on', on && state === 'rec');
+}
+async function startDictation() {
+  if (dict || busy) return;
+  if (voiceOn) stopVoice();
+  stopSpeaking();
+  if (!window.isSecureContext) return note('⚠️ میکروفون فقط روی آدرس امن (HTTPS یا localhost) کار می‌کند.');
+  const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => window.MediaRecorder?.isTypeSupported?.(t));
+  const api = !!meta?.voice?.api && !!type && $('sttSel').value !== 'browser';
+  if (!api && !SR) return note('⚠️ این مرورگر ضبط صدا ندارد؛ از Chrome یا Edge استفاده کنید.');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+  catch (e) { return note(e.name === 'NotAllowedError' ? '⚠️ اجازه‌ی میکروفون داده نشده است.' : '⚠️ میکروفون در دسترس نیست.'); }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume().catch(() => {});
+  const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+  const d = dict = { stream, ctx, an, buf: new Float32Array(an.fftSize), t0: performance.now(), last: performance.now(), voiced: 0, levels: [], floor: 0.008, api, type, chunks: [], said: '' };
+  if (api) {
+    d.r = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32000 });
+    d.r.ondataavailable = e => { if (e.data.size) d.chunks.push(e.data); };
+    d.r.start(250);
+  } else { // بدون API: تشخیص گفتار مرورگر هم‌زمان با ضبط
+    const r = d.sr = new SR(); r.lang = 'fa-IR'; r.interimResults = true; r.continuous = true;
+    // فقط نتیجه‌های نهایی + آخرین نتیجه‌ی موقت؛ نتیجه‌ای که تکرار قبلی است (باگ کروم اندروید) حذف می‌شود
+    r.onresult = e => {
+      const out = [];
+      for (const x of e.results) { const tx = x[0].transcript.trim(); if (!tx) continue; const last = out[out.length - 1]; if (last && tx.startsWith(last)) out[out.length - 1] = tx; else if (!last || !last.startsWith(tx)) out.push(tx); }
+      d.said = out.join(' ');
+    };
+    r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') { note('⚠️ تشخیص گفتار مرورگر در دسترس نیست.'); finishDictation(false); } };
+    try { r.start(); } catch {}
+  }
+  d.limit = setTimeout(() => finishDictation(true), 60000); // سقف یک دقیقه
+  recUI(true, 'rec');
+  setState('در حال ضبط… برای تبدیل به متن ✓ یا دوباره میکروفون را بزنید', 'listening');
+  drawWave(d);
+}
+function drawWave(d) {
+  if (dict !== d) return;
+  const c = $('recWave'), w = c.clientWidth, hgt = c.clientHeight, dpr = devicePixelRatio || 1;
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(hgt * dpr); }
+  const now = performance.now(), rms = rmsOf(d.an, d.buf);
+  if (rms < d.floor * 2.5) d.floor = Math.min(0.04, Math.max(0.002, d.floor * 0.96 + rms * 0.04));
+  if (rms > Math.max(0.014, d.floor * 3)) d.voiced += now - d.last;
+  if (now - (d.tick || 0) > 70) { d.tick = now; d.levels.push(Math.min(1, rms / 0.09)); }
+  d.last = now;
+  $('recTime').textContent = fmtT((now - d.t0) / 1000);
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, hgt);
+  const step = 5, n = Math.floor(w / step), lv = d.levels.slice(-n), col = getComputedStyle(c).color;
+  g.fillStyle = col;
+  for (let i = 0; i < n; i++) {
+    const v = lv[lv.length - n + i] ?? 0, bh = Math.max(2, v * (hgt - 4));
+    g.globalAlpha = lv.length - n + i < 0 ? 0.25 : 0.95;
+    const x = i * step; g.beginPath(); g.roundRect ? g.roundRect(x, (hgt - bh) / 2, 3, bh, 1.5) : g.rect(x, (hgt - bh) / 2, 3, bh); g.fill();
+  }
+  d.raf = requestAnimationFrame(() => drawWave(d));
+}
+async function finishDictation(send) {
+  const d = dict; if (!d) return; dict = null;
+  clearTimeout(d.limit); cancelAnimationFrame(d.raf);
+  const secs = (performance.now() - d.t0) / 1000;
+  let blob = null;
+  if (d.r) blob = await new Promise(res => { d.r.onstop = () => res(new Blob(d.chunks, { type: d.type.split(';')[0] })); try { d.r.stop(); } catch { res(null); } });
+  if (d.sr) { await new Promise(res => { d.sr.onend = res; try { d.sr.stop(); } catch { res(); } setTimeout(res, 1200); }); }
+  d.stream.getTracks().forEach(t => t.stop()); d.ctx.close().catch(() => {});
+  if (!send) { recUI(false); setState('ضبط لغو شد'); return; }
+  if (d.voiced < 250 && !d.said) { recUI(false); setState('صدایی شنیده نشد؛ دوباره امتحان کنید'); return; }
+  let text = d.said.trim();
+  if (d.api) {
+    recUI(true, 'busy'); setState('در حال تبدیل گفتار به متن…', 'thinking');
+    try {
+      const r = await fetch('/api/voice/stt', { method: 'POST', headers: { 'Content-Type': blob.type, 'X-Duration': secs.toFixed(1) }, body: blob });
+      if (r.status === 401) { location.href = '/login.html'; return; }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'تشخیص گفتار ناموفق بود');
+      text = (j.text || '').trim();
+    } catch (e) { recUI(false); note('⚠️ ' + e.message); setState('آماده'); return; }
+  }
+  recUI(false);
+  if (!text) { setState('گفتار قابل تشخیص نبود؛ دوباره امتحان کنید'); return; }
+  // مثل ChatGPT: متن در کادر نوشته می‌شود؛ کاربر ویرایش و ارسال می‌کند
+  const tx = $('txt');
+  tx.value = (tx.value.trim() ? tx.value.trim() + ' ' : '') + text;
+  growTxt(); tx.focus(); tx.setSelectionRange(tx.value.length, tx.value.length);
+  setState('متن آماده است؛ برای ارسال ↵ یا دکمه‌ی ارسال را بزنید');
+}
+$('micBtn').onclick = () => dict ? finishDictation(true) : startDictation();
+$('recOk').onclick = () => finishDictation(true);
+$('recCancel').onclick = () => finishDictation(false);
+document.addEventListener('keydown', e => { if (!dict) return; if (e.key === 'Escape') { e.preventDefault(); finishDictation(false); } else if (e.key === 'Enter') { e.preventDefault(); finishDictation(true); } });
 $('liveEnd').onclick = stopVoice;
 document.querySelectorAll('.orb').forEach(o => o.onclick = toggleVoice);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && voiceOn && !document.querySelector('.modal')) stopVoice(); });
