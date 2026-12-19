@@ -9,7 +9,7 @@ import { caseNames } from './cases/store.js';
 
 const V = config.voice;
 // چند صدای ChatGPT (شناسه = نام صدا در OpenAI)؛ نام نمایشی همه «سخنگو هوش مصنوعی» است و فقط شماره دارند
-const AI_VOICE = { 'ai-marin': 'marin', 'ai-coral': 'coral' };
+const AI_VOICE = { 'ai-marin': ['marin', 'shimmer'], 'ai-coral': ['coral'] }; // به‌ترتیب اولویت؛ دومی اگر سرویس اولی را نشناسد
 export const VOICES = Object.keys(AI_VOICE);
 export const VOICE_LABELS = Object.fromEntries(VOICES.map((v, i) => [v, `سخنگو هوش مصنوعی ${['۱', '۲'][i]}`]));
 const DEFAULT = 'ai-marin';
@@ -149,23 +149,36 @@ async function sendVoice(res, text, voice, userId) {
     await logVoice('tts', voice, { chars: text.length, cached: true, userId });
     return res.set({ 'Content-Type': hit.mime, 'Cache-Control': 'private, max-age=86400', 'X-Cache': 'hit' }).send(hit.audio);
   }
-  const [audio, mime] = [await aiSynthesize(text, AI_VOICE[voice]), 'audio/mpeg'];
+  const [audio, mime] = [await aiSynthesize(text, voice), 'audio/mpeg'];
   await logVoice('tts', voice, { chars: text.length, userId });
   res.set({ 'Content-Type': mime, 'Cache-Control': 'private, max-age=86400', 'X-Cache': 'miss' }).send(audio);
   await q('INSERT INTO tts_cache(hash, audio, mime) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [hash, audio, mime]).catch(() => {});
 }
 
 // صدای ChatGPT (mp3 کم‌حجم؛ متن قبلاً با واژه‌نامه‌ی تلفظ اصلاح شده: رأی، هیأت، …)
-async function aiSynthesize(text, name) {
-  const r = await fetch(`${base()}/audio/speech`, {
-    method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: { ...auth(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: V.ttsModel, voice: name, input: text, instructions: AI_STYLE, response_format: 'mp3' }),
-  });
-  if (!r.ok) throw new Error('ai tts ' + r.status + ' ' + ((await r.json().catch(() => ({}))).error?.message || ''));
-  const buf = Buffer.from(await r.arrayBuffer());
-  if (buf.length < 500) throw new Error('ai tts empty');
-  return buf;
+// بعضی سرویس‌های واسطه‌ی سازگار با OpenAI صداهای جدید (marin) را ندارند؛ آن‌وقت صدای نزدیک بعدی امتحان و برای دفعه‌های بعد یادآوری می‌شود
+const working = new Map();
+async function aiSynthesize(text, voice) {
+  const names = AI_VOICE[voice], first = working.get(voice) ?? 0;
+  let last;
+  for (let i = first; i < names.length; i++) {
+    const r = await fetch(`${base()}/audio/speech`, {
+      method: 'POST', signal: AbortSignal.timeout(20000),
+      headers: { ...auth(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: V.ttsModel, voice: names[i], input: text, instructions: AI_STYLE, response_format: 'mp3' }),
+    });
+    if (!r.ok) {
+      const msg = JSON.stringify(await r.json().catch(() => ({})));
+      last = new Error('ai tts ' + r.status + ' ' + msg.slice(0, 300));
+      if (r.status === 400 && /voice/i.test(msg) && i + 1 < names.length) { working.set(voice, i + 1); continue; } // صدا پذیرفته نشد ← صدای بعدی
+      throw last;
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length < 500) throw new Error('ai tts empty');
+    working.set(voice, i);
+    return buf;
+  }
+  throw last;
 }
 
 // ---------- گفتار به متن ----------
