@@ -570,14 +570,14 @@ let sayTok = 0, curAudio = null;
 const liveMe = $('liveMe'), liveBot = $('liveBot');
 // صدای مرورگر فارسی «طبیعی» (دلارا/فرید در Edge): رایگان و با لهجه‌ی بومی
 const naturalFa = () => { try { return speechSynthesis.getVoices().find(v => (/^fa(-|$)/i.test(v.lang) || /persian|farsi/i.test(v.name)) && /natural|online/i.test(v.name)) || null; } catch { return null; } };
-// دقیقاً مثل پروژه‌ی «دستیار هوشمند آرد»: صدای فارسی «Natural» خود مرورگر (دلارا در Edge: خانم، روان و واضح)؛
-// فقط اگر مرورگر صدای فارسی نداشت (مثل Chrome ویندوز) صدای رایگان سرور (Piper امیر) می‌خواند
+// دقیقاً مثل پروژه‌ی «دستیار هوشمند آرد» وقتی صدای OpenAI انتخاب شده: همیشه صدای سرور (marin، خانم)؛
+// صدای خود مرورگر فقط اگر سرور صدا نداشت یا خطا داد
 function ttsEngine() {
-  if (naturalFa()) return 'browser';
-  const hasFa = (() => { try { return speechSynthesis.getVoices().some(v => /^fa(-|$)/i.test(v.lang) || /persian|farsi/i.test(v.name)); } catch { return false; } })();
-  if (hasFa) return 'browser';
-  return meta?.voice?.voices?.[0]?.id || 'browser';
+  const v = $('voiceSel').value, list = meta?.voice?.voices || [];
+  return list.some(o => o.id === v) ? v : (list[0]?.id || 'browser');
 }
+// شماره‌های بلند (پرونده، کد ملی، تلفن) خوانده نمی‌شوند؛ مثل سرور
+const dropLongNumbers = t => t.replace(/\s*\(?\s*(?:(?:به|با)\s+)?(?:شماره‌?ی?|ش\.)?\s*:?\s*[0-9۰-۹]{8,}\s*\)?/g, ' ').replace(/\s+/g, ' ').trim();
 const useApiTts = () => ttsEngine() !== 'browser';
 const useApiStt = () => !!meta?.voice?.api && $('sttSel').value === 'api';
 const rate = () => +$('rateSel').value || 1;
@@ -671,7 +671,7 @@ function speakBrowser(parts, tok) {
     parts.reduce((p, c) => p.then(() => new Promise(res => {
       if (tok !== sayTok) return res();
       if (voiceOn) liveBot.textContent = c;
-      const u = new SpeechSynthesisUtterance(c); u.lang = 'fa-IR'; u.voice = voice; u.rate = rate();
+      const u = new SpeechSynthesisUtterance(dropLongNumbers(c)); u.lang = 'fa-IR'; u.voice = voice; u.rate = rate();
       u.onend = u.onerror = () => res(); speechSynthesis.speak(u);
     })), Promise.resolve()).then(resolve);
   });

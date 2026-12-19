@@ -1,5 +1,7 @@
 // گفتار: تبدیل گفتار به متن (STT، با فهرست نام متقاضیان برای تشخیص درست نام‌ها) و خواندن پاسخ (TTS)
-// صدای دستیار: همان مدل فارسی پروژه‌ی «دستیار هوشمند آرد» (Piper، fa_IR-amir-medium): رایگان و روی خود سرور، بدون هیچ API پولی.
+// صدای دستیار: دقیقاً همان صدای خانمِ پروژه‌ی «دستیار هوشمند آرد» (ard.havir.ir):
+// OpenAI، صدای «marin» با مدل gpt-4o-mini-tts و همان دستور لهجه، مستقیم از api.openai.com (src/tts.js آن پروژه).
+// اگر OpenAI در دسترس نبود، صدای رایگان سرور (Piper امیر) جایگزین می‌شود. صدای هر جمله کش می‌شود.
 import crypto from 'node:crypto';
 import express from 'express';
 import { config } from './config.js';
@@ -9,11 +11,22 @@ import { piperAvailable, piperSynthesize, piperVoices } from './piper.js';
 import { caseNames } from './cases/store.js';
 
 const V = config.voice;
-// فقط یک صدا؛ نام نمایشی «سخنگو هوش مصنوعی»
-export const VOICES = ['piper-amir'];
-export const VOICE_LABELS = { 'piper-amir': 'سخنگو هوش مصنوعی' };
-const DEFAULT = 'piper-amir';
-export const installedVoices = () => (piperAvailable() && piperVoices().has('amir') ? VOICES : []);export const voiceApiOn = () => V.engine === 'api' && (!!config.ai.apiKey || !!V.baseUrl);
+// همان مقادیر پروژه‌ی آرد (عمداً ثابت؛ TTS_MODEL قدیمی در .env مثل tts-1 این صدا را خراب می‌کند)
+const OPENAI_TTS_URL = 'https://api.openai.com/v1/audio/speech';
+const OPENAI_TTS_MODEL = 'gpt-4o-mini-tts';
+const OPENAI_TTS_STYLE = 'Speak fluent, natural Persian (Farsi) in a warm, clear conversational tone with a standard Tehrani accent. Read numbers and dates clearly at a calm, natural pace.';
+const openaiKey = () => process.env.OPENAI_API_KEY || '';
+const piperOk = () => piperAvailable() && piperVoices().has('amir');
+// فقط یک صدا: مدل صوتی خود ChatGPT (gpt-audio، همان «صدای پیشرفته»)، صدای marin — طبیعی و بی‌لهجه
+const CHAT_URL = 'https://api.openai.com/v1/chat/completions';
+const AUDIO_MODELS = ['gpt-audio', 'gpt-4o-audio-preview'];
+const READER = 'You are a native Persian (Farsi) voice narrator from Tehran. Read the user\'s message aloud EXACTLY as written, word for word — do not add, skip, translate, answer or comment on anything. Speak like a real Iranian person: fluent, warm, natural standard Tehrani pronunciation with natural intonation and rhythm, never robotic, at a calm, clear pace.';
+const AI_VOICES = { 'ai-marin': ['marin', 'زن'] };
+export const VOICES = Object.keys(AI_VOICES);
+export const VOICE_LABELS = { 'ai-marin': 'سخنگو هوش مصنوعی' };
+const DEFAULT = 'ai-marin';
+export const installedVoices = () => (openaiKey() || piperOk() ? VOICES : []);
+export const voiceApiOn = () => V.engine === 'api' && (!!config.ai.apiKey || !!V.baseUrl);
 // صدای پیش‌فرض همه‌ی کاربران را مدیر تعیین می‌کند (در جدول meta ذخیره می‌شود)
 let defVoice = null;
 export async function getDefaultVoice() {
@@ -98,7 +111,8 @@ export function sayNumbers(text) {
     .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
     .replace(/(?<!\d)(1[34]\d\d)[/\-.](\d{1,2})[/\-.](\d{1,2})(?!\d)/g, (m, y, mo, d) => +mo >= 1 && +mo <= 12 ? `${ORDINAL(+d)} ${MONTHS_FA[mo - 1]} ${faWords(+y)}` : m)
     .replace(/(\d)[٬,](?=\d{3}(?!\d))/g, '$1')
-    .replace(/\d{7,}/g, m => m.split('').map(d => (d === '0' ? 'صفر' : ONES[+d])).join(' '))   // شماره‌ها رقم‌به‌رقم
+    // شماره‌های بلند (شماره‌ی پرونده، کد ملی، تلفن) خوانده نمی‌شوند: «پرونده شماره ۱۴۰۴…۲۵ با رد…» ← «پرونده با رد…»
+    .replace(/\s*\(?\s*(?:(?:به|با)\s+)?(?:شماره‌?ی?|ش\.)?\s*:?\s*\d{8,}\s*\)?/g, ' ')
     .replace(/(\d+)[.٫](\d+)/g, (m, a, b) => `${faWords(+a)} ممیز ${faWords(+b)}`)
     .replace(/\d+/g, m => faWords(+m))
     .replace(/[٪%]/g, ' درصد')
@@ -117,7 +131,7 @@ voiceRouter.use(async (req, res, next) => {
   if (h.length >= 120) return res.status(429).json({ error: 'تعداد درخواست‌های صوتی زیاد است.' });
   h.push(now); hits.set(k, h); next();
 });
-voiceRouter.use((req, res, next) => voiceApiOn() || (req.path === '/tts' && piperAvailable()) ? next() : res.status(503).json({ error: 'گفتار API خاموش است' }));
+voiceRouter.use((req, res, next) => voiceApiOn() || (req.path === '/tts' && installedVoices().length) ? next() : res.status(503).json({ error: 'گفتار API خاموش است' }));
 
 // ---------- متن به گفتار ----------
 // GET تا عنصر <audio> صدا را همان‌طور که می‌رسد پخش کند (شروع پخش حدود ۱ ثانیه، نه پس از تولید کامل)
@@ -125,7 +139,7 @@ voiceRouter.get('/tts', async (req, res) => {
   const text = pronounce(sayNumbers(speakable(req.query.t))).slice(0, 900);
   if (!text) return res.status(400).json({ error: 'متن خالی است' });
   const userId = (await currentUser(req))?.id ?? null;
-  const voice = DEFAULT;
+  const voice = VOICES.includes(String(req.query.v || '')) ? req.query.v : await getDefaultVoice();
   if (!installedVoices().includes(voice)) return res.status(503).json({ error: 'صدای سرور نصب نیست' });
   try {
     await sendVoice(res, text, voice, userId);
@@ -136,16 +150,57 @@ voiceRouter.get('/tts', async (req, res) => {
 });
 
 async function sendVoice(res, text, voice, userId) {
-  const hash = crypto.createHash('sha1').update(['v2', voice, text].join('|')).digest('hex');
+  const hash = crypto.createHash('sha1').update(['v4', voice, text].join('|')).digest('hex');
   const hit = (await q('UPDATE tts_cache SET hits = hits + 1 WHERE hash=$1 RETURNING audio, mime', [hash])).rows[0];
   if (hit) {
     await logVoice('tts', voice, { chars: text.length, cached: true, userId });
     return res.set({ 'Content-Type': hit.mime, 'Cache-Control': 'private, max-age=86400', 'X-Cache': 'hit' }).send(hit.audio);
   }
-  const [audio, mime] = [await piperSynthesize(text, 'amir'), 'audio/wav'];
+  let audio, mime;
+  try { [audio, mime] = [await chatgptVoice(text, AI_VOICES[voice][0]).catch(e => { console.error('[tts] gpt-audio:', e.message); return openaiSynthesize(text, AI_VOICES[voice][0]); }), 'audio/mpeg']; }
+  catch (e) {
+    if (!piperOk()) throw e;
+    console.error('[tts] openai marin failed, Piper fallback:', e.message);
+    [audio, mime] = [await piperSynthesize(text, 'amir'), 'audio/wav'];
+    return res.set({ 'Content-Type': mime, 'Cache-Control': 'no-store', 'X-Cache': 'fallback' }).send(audio); // جایگزین کش نمی‌شود
+  }
   await logVoice('tts', voice, { chars: text.length, userId });
   res.set({ 'Content-Type': mime, 'Cache-Control': 'private, max-age=86400', 'X-Cache': 'miss' }).send(audio);
   await q('INSERT INTO tts_cache(hash, audio, mime) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [hash, audio, mime]).catch(() => {});
+}
+
+// مدل صوتی ChatGPT: متن را عیناً با صدای طبیعی می‌خواند
+async function chatgptVoice(text, name) {
+  if (!openaiKey()) throw new Error('OPENAI_API_KEY تنظیم نشده');
+  let last;
+  for (const model of AUDIO_MODELS) {
+    const r = await fetch(CHAT_URL, {
+      method: 'POST', signal: AbortSignal.timeout(45000),
+      headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, modalities: ['text', 'audio'], audio: { voice: name, format: 'mp3' }, temperature: 0.6,
+        messages: [{ role: 'system', content: READER }, { role: 'user', content: text }] }),
+    });
+    if (!r.ok) { last = new Error(model + ' ' + r.status + ' ' + JSON.stringify(await r.json().catch(() => ({}))).slice(0, 200)); continue; }
+    const b64 = (await r.json()).choices?.[0]?.message?.audio?.data;
+    const buf = b64 ? Buffer.from(b64, 'base64') : null;
+    if (buf && buf.length > 200) return buf;
+    last = new Error(model + ' empty audio');
+  }
+  throw last;
+}
+
+// پشتیبان: عین synthesizeOpenAI پروژه‌ی آرد
+async function openaiSynthesize(text, name) {
+  if (!openaiKey()) throw new Error('OPENAI_API_KEY تنظیم نشده');
+  const r = await fetch(OPENAI_TTS_URL, {
+    method: 'POST', signal: AbortSignal.timeout(20000),
+    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: OPENAI_TTS_MODEL, voice: name, input: text, instructions: OPENAI_TTS_STYLE, response_format: 'mp3' }),
+  });
+  if (!r.ok) throw new Error('openai tts ' + r.status + ' ' + JSON.stringify(await r.json().catch(() => ({}))).slice(0, 200));
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length < 200) throw new Error('openai produced empty audio');
+  return buf;
 }
 
 // ---------- گفتار به متن ----------
