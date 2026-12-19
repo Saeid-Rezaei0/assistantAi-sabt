@@ -165,7 +165,8 @@ async function aiSynthesize(text, voice) {
     const r = await fetch(`${base()}/audio/speech`, {
       method: 'POST', signal: AbortSignal.timeout(20000),
       headers: { ...auth(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: V.ttsModel, voice: names[i], input: text, instructions: AI_STYLE, response_format: 'mp3' }),
+      // «instructions» (لهجه و آهنگ) فقط مدل‌های gpt-4o-*-tts دارند؛ tts-1 آن را نمی‌پذیرد
+      body: JSON.stringify({ model: V.ttsModel, voice: names[i], input: text, ...(/gpt-4o/.test(V.ttsModel) ? { instructions: AI_STYLE } : {}), response_format: 'mp3' }),
     });
     if (!r.ok) {
       const msg = JSON.stringify(await r.json().catch(() => ({})));
