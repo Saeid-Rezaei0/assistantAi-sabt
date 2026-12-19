@@ -153,7 +153,7 @@ async function start() {
   if (config.auth.enabled && !(await hasUsers())) console.warn('[auth] هیچ کاربری تعریف نشده: ADMIN_PHONE و ADMIN_NATIONAL_ID (و در صورت تمایل ADMIN_PASSWORD) را در .env بگذارید.');
   console.log(`[auth] ${config.auth.enabled ? 'ورود فعال' : 'ورود خاموش (AUTH=off)'} | پیامک: ${config.auth.smsDev ? 'آزمایشی (کد در لاگ)' : config.auth.faraz.apiKey ? 'فراز اس‌ام‌اس' : 'تنظیم نشده'}`);
   console.log(`[index] ${idx.chunks} chunks, ${idx.vectors} vectors | cases: ${cs.cases.length} | AI: ${hasAI() ? config.ai.answerModel + ' @ ' + config.ai.baseUrl : 'off (set OPENAI_API_KEY)'}`);
-  console.log(`[voice] ${voiceApiOn() ? `STT: ${config.voice.sttModel} · TTS: سخنگو هوش مصنوعی (${config.voice.ttsModel}، ${await getDefaultVoice()})` : 'مرورگر (رایگان)'}`);
+  console.log(`[voice] ${voiceApiOn() ? `STT: ${config.voice.sttModel} · TTS: ${installedVoices().length ? 'امیر (Piper، مدل پروژه‌ی نمونه)' : '⚠️ Piper نصب نیست'}` : 'مرورگر (رایگان)'}`);
   // بررسی رایگان در شروع: مدل‌های تنظیم‌شده روی این کلید وجود دارند؟ (مدل ناموجود قبلاً بی‌صدا باعث «نفهمیدن سؤال» می‌شد)
   if (hasAI() && !config.ai.baseUrl.includes('avalai')) fetch(`${config.ai.baseUrl}/models`, { headers: { Authorization: `Bearer ${config.ai.apiKey}` }, signal: AbortSignal.timeout(10000) })
     .then(r => r.json()).then(j => {

@@ -570,15 +570,14 @@ let sayTok = 0, curAudio = null;
 const liveMe = $('liveMe'), liveBot = $('liveBot');
 // صدای مرورگر فارسی «طبیعی» (دلارا/فرید در Edge): رایگان و با لهجه‌ی بومی
 const naturalFa = () => { try { return speechSynthesis.getVoices().find(v => (/^fa(-|$)/i.test(v.lang) || /persian|farsi/i.test(v.name)) && /natural|online/i.test(v.name)) || null; } catch { return null; } };
-// صدا همیشه «سخنگو هوش مصنوعی» از سرور است؛ فقط اگر سرور صدا نداشت (یا خطا داد) صدای خود مرورگر می‌خواند
+// دقیقاً مثل پروژه‌ی «دستیار هوشمند آرد»: صدای فارسی «Natural» خود مرورگر (دلارا در Edge: خانم، روان و واضح)؛
+// فقط اگر مرورگر صدای فارسی نداشت (مثل Chrome ویندوز) صدای رایگان سرور (Piper امیر) می‌خواند
 function ttsEngine() {
-  const v = $('voiceSel').value, list = meta?.voice?.voices || [];
-  return list.some(o => o.id === v) ? v : (list[0]?.id || 'browser');
+  if (naturalFa()) return 'browser';
+  const hasFa = (() => { try { return speechSynthesis.getVoices().some(v => /^fa(-|$)/i.test(v.lang) || /persian|farsi/i.test(v.name)); } catch { return false; } })();
+  if (hasFa) return 'browser';
+  return meta?.voice?.voices?.[0]?.id || 'browser';
 }
-// تلفظ درست («رای هیات» در داده‌ها ← «رأی هیأت»)؛ همان فهرست سرور
-const FA = '\u0600-\u06FF';
-const LEXICON = [[new RegExp(`(^|[^${FA}])رای(?=$|[^${FA}])`, 'g'), '$1رأی'], [new RegExp(`(^|[^${FA}])هیات`, 'g'), '$1هیأت'], [/تایید/g, 'تأیید'], [/صورت ?جلسه/g, 'صورت جلسه'], [new RegExp(`(^|[^${FA}])اسناد(?=$|[^${FA}])`, 'g'), '$1اِسناد']];
-const pronounce = t => LEXICON.reduce((x, [re, to]) => x.replace(re, to), t);
 const useApiTts = () => ttsEngine() !== 'browser';
 const useApiStt = () => !!meta?.voice?.api && $('sttSel').value === 'api';
 const rate = () => +$('rateSel').value || 1;
@@ -588,7 +587,7 @@ try { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voicescha
 function initVoiceSettings() {
   const v = meta?.voice;
   $('voiceSel').replaceChildren();
-  for (const o of v?.voices || [{ id: 'auto', label: 'خودکار' }]) {
+  for (const o of v?.voices?.length ? v.voices : [{ id: 'auto', label: 'سخنگو هوش مصنوعی' }]) {
     $('voiceSel').append(new Option(o.label, o.id));
   }
   if (v?.api) $('sttSel').prepend(new Option('هوش مصنوعی (دقیق‌تر)', 'api'));
@@ -631,7 +630,7 @@ function haltAudio() {
 }
 function stopSpeaking() { sayTok++; haltAudio(); }
 async function speak(text) {
-  text = pronounce(String(text || '').trim());
+  text = String(text || '').trim(); // متن همان‌طور به صدا داده می‌شود (اصلاح تلفظ فقط برای صدای سرور و در خود سرور انجام می‌شود)
   if (!text) return;
   haltAudio();
   const tok = ++sayTok;
@@ -680,7 +679,7 @@ function speakBrowser(parts, tok) {
 let noVoiceShown = false;
 function noVoiceNote() {
   if (noVoiceShown) return; noVoiceShown = true;
-  note(meta?.voice?.api ? '🔇 این مرورگر صدای فارسی ندارد؛ در تنظیمات (⚙) یکی از صداهای هوش مصنوعی را انتخاب کنید.' : '🔇 این مرورگر صدای فارسی ندارد؛ پاسخ‌ها فقط نوشته می‌شوند. از Microsoft Edge استفاده کنید.');
+  note('🔇 این مرورگر صدای فارسی ندارد و صدای سرور هم فعال نیست؛ پاسخ‌ها فقط نوشته می‌شوند. برای شنیدن صدای دلارا، سایت را در Microsoft Edge باز کنید.');
 }
 
 // دکمه‌ی 🔊 زیر هر پاسخ (در حالت متنی هم)

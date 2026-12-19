@@ -5,6 +5,7 @@ process.env.AVALAI_API_KEY = '';
 process.env.AI_BASE_URL = '';
 process.env.REFERENCE_DATE = '1405/09/24';
 process.env.CASES_MODEL = 'test-planner';
+process.env.PIPER_BIN = 'tests/__no_piper__';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

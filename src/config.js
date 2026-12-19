@@ -35,8 +35,6 @@ export const config = {
     engine: env('VOICE_ENGINE', 'api'),
     baseUrl: (env('VOICE_BASE_URL') || '').replace(/\/+$/, ''),      // خالی = همان AI_BASE_URL
     sttModel: env('STT_MODEL', 'gpt-4o-transcribe'),                // تبدیل گفتار به متن (حدود ۰٫۰۰۶ دلار برای هر دقیقه)
-    ttsModel: env('TTS_MODEL', 'gpt-4o-mini-tts'),                  // ارزان‌ترین مدل صدای OpenAI (حدود ۰٫۰۱۵ دلار برای هر دقیقه)
-    ttsDailyChars: num('TTS_DAILY_CHARS', 150000),                  // سقف روزانه‌ی حرف‌های تازه‌ساخته‌شده (کش‌شده‌ها حساب نمی‌شوند)
     sttDailySeconds: num('STT_DAILY_SECONDS', 7200),
   },
 
