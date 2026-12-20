@@ -109,12 +109,15 @@ export async function seedAdmin() {
   if (!phone || !nid) { console.warn('[auth] ADMIN_PHONE یا ADMIN_NATIONAL_ID در .env نامعتبر است (شماره ۰۹xxxxxxxxx و کد ملی ۱۰ رقمی معتبر)'); return; }
   const ex = (await q('SELECT id, password_hash FROM users WHERE phone=$1 OR national_id=$2', [phone, nid])).rows[0];
   const pwHash = a.password && !passwordProblem(a.password) ? await hashPassword(a.password) : null;
+  if (!pwHash) console.warn('[auth] ADMIN_PASSWORD در .env خالی یا کوتاه‌تر از ۶ نویسه است؛ مدیر بدون رمز نمی‌تواند وارد شود.');
   if (!ex) {
     await q(`INSERT INTO users(name, phone, national_id, role, password_hash) VALUES ($1,$2,$3,'admin',$4)`, [a.name || 'مدیر سیستم', phone, nid, pwHash]);
     audit('admin_seeded', { phone: phone.slice(0, 4) + '…' });
   } else {
-    // نقش مدیر و فعال بودن تضمین می‌شود؛ رمز فقط اگر هنوز رمزی ندارد (رمزی که بعداً در پنل عوض شده، با هر اجرا بازنویسی نمی‌شود)
-    await q(`UPDATE users SET role='admin', active=true, phone=$2, national_id=$3, password_hash=COALESCE(password_hash, $4) WHERE id=$1`, [ex.id, phone, nid, pwHash]);
+    // نقش مدیر و فعال بودن تضمین می‌شود؛ رمز ورود مدیر همیشه همان ADMIN_PASSWORD در .env است
+    const same = pwHash && ex.password_hash && await verifyPassword(a.password, ex.password_hash);
+    await q(`UPDATE users SET role='admin', active=true, phone=$2, national_id=$3, password_hash=$4 WHERE id=$1`, [ex.id, phone, nid, same || !pwHash ? ex.password_hash : pwHash]);
+    if (pwHash && !same) audit('admin_password_synced', { uid: ex.id });
   }
 }
 export async function hasUsers() { return (await q('SELECT 1 FROM users LIMIT 1')).rowCount > 0; }
