@@ -1,5 +1,5 @@
-// ورود: شماره همراه + کد ملی. در حالت direct (پیش‌فرض) همین کافی است و پیام خوش‌آمد نمایش داده می‌شود؛
-// در حالت secure گام دوم: کد پیامکی یا رمزی که مدیر گذاشته
+// ورود: شماره همراه + رمز عبوری که مدیر هنگام ساخت کاربر گذاشته. در حالت direct (پیش‌فرض) همین کافی است؛
+// در حالت secure گام دوم: کد پیامکی
 const $ = id => document.getElementById(id);
 const fa = s => String(s).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
 const en = s => String(s).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
@@ -15,12 +15,11 @@ async function post(url, body) {
 const busy = (form, on) => form.querySelectorAll('button').forEach(b => { b.disabled = on; });
 
 // ارقام فارسی و عربی هنگام تایپ به انگلیسی تبدیل می‌شوند
-for (const id of ['phone', 'nid', 'code']) $(id).addEventListener('input', e => { const v = en(e.target.value).replace(/[^\d+]/g, ''); if (v !== e.target.value) e.target.value = v; });
+for (const id of ['phone', 'code']) $(id).addEventListener('input', e => { const v = en(e.target.value).replace(/[^\d+]/g, ''); if (v !== e.target.value) e.target.value = v; });
 
 fetch('/api/auth/status').then(r => r.json()).then(s => {
   if (s.mode === 'direct') $('step1').querySelector('button[type=submit]').textContent = 'ورود';
-  if (!s.ready) $('note').textContent = 'هنوز هیچ کاربری تعریف نشده است. مدیر سامانه باید ADMIN_PHONE و ADMIN_NATIONAL_ID را در فایل .env تنظیم کند.';
-  else if (s.mode !== 'direct' && s.sms === 'off') $('note').textContent = 'ارسال پیامک تنظیم نشده است؛ با رمز عبور وارد شوید.';
+  if (!s.ready) $('note').textContent = 'هنوز هیچ کاربری تعریف نشده است. مدیر سامانه باید ADMIN_PHONE، ADMIN_NATIONAL_ID و ADMIN_PASSWORD را در فایل .env تنظیم کند.';
 }).catch(() => {});
 
 // پیام خوش‌آمد به سبک SweetAlert (بدون کتابخانه‌ی بیرونی؛ CSP اجازه‌ی CDN نمی‌دهد)
@@ -37,7 +36,7 @@ function welcome(name) {
 $('step1').onsubmit = async e => {
   e.preventDefault(); err('');
   busy($('step1'), true);
-  const { ok, j } = await post('/api/auth/start', { phone: $('phone').value, nationalId: $('nid').value });
+  const { ok, j } = await post('/api/auth/start', { phone: $('phone').value, password: $('pass').value });
   if (ok && j.direct) return welcome(j.name);
   busy($('step1'), false);
   if (!ok) return err(j.error);

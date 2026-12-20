@@ -1,6 +1,5 @@
-// احراز هویت: ورود با «شماره همراه + کد ملی»، سپس یکی از دو روش:
-//   ۱) کد یک‌بارمصرف پیامکی (OTP، سامانه‌ی فراز اس‌ام‌اس / ایران پیامک — همان تنظیمات پروژه‌ی اصلی)
-//   ۲) رمزی که مدیر در «مدیریت کاربران» برای کاربر گذاشته است
+// احراز هویت: ورود با «شماره همراه + رمز عبوری که مدیر هنگام ساخت کاربر تعیین کرده»؛
+// در حالت LOGIN_MODE=secure پس از آن کد یک‌بارمصرف پیامکی (فراز اس‌ام‌اس) هم لازم است.
 // نشست‌ها سمت سرور (جدول sessions) نگه داشته می‌شوند و با غیرفعال‌سازی/تغییر رمز/خروج باطل می‌شوند.
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
@@ -73,11 +72,13 @@ export async function currentUser(req) {
   if (req._user !== undefined) return req._user;
   const t = tokenOf(req);
   if (!t) return (req._user = null);
-  const r = await q(`SELECT u.id, u.name, u.phone, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+  const r = await q(`SELECT u.id, u.name, u.phone, u.role, u.voice_allowed FROM sessions s JOIN users u ON u.id = s.user_id
                      WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, [sha(t)]);
   return (req._user = r.rows[0] || null);
 }
-export const revokeSessions = userId => q('DELETE FROM sessions WHERE user_id=$1', [userId]);
+// گفتگوی صوتی: مدیر همیشه؛ کاربر عادی فقط اگر مدیر اجازه داده باشد (بدون سامانه‌ی ورود، همه)
+export const canVoice = u => !config.auth.enabled || u?.role === 'admin' || !!u?.voice_allowed;
+export const revokeSessions =userId => q('DELETE FROM sessions WHERE user_id=$1', [userId]);
 
 // ---------- پیامک (فراز اس‌ام‌اس، الگوی OTP) ----------
 let smsDay = '', smsCount = 0;
@@ -121,7 +122,7 @@ export async function hasUsers() { return (await q('SELECT 1 FROM users LIMIT 1'
 // ---------- مسیرهای ورود ----------
 export const authRouter = express.Router();
 const tickets = new Map(); // ticket -> { userId, phone, hasPassword, exp, tries, otp: { hash, exp, tries }, sentAt }
-const GENERIC = 'شماره همراه یا کد ملی نادرست است، یا حساب فعال نیست.';
+const GENERIC = 'شماره همراه یا رمز عبور نادرست است، یا حساب فعال نیست.';
 
 authRouter.use((req, res, next) => {
   const m = blocked(req.ip);
@@ -130,14 +131,16 @@ authRouter.use((req, res, next) => {
 });
 const toFa = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
 
-// گام ۱: شماره همراه + کد ملی
+// گام ۱: شماره همراه + رمز عبوری که مدیر هنگام ساخت کاربر تعیین کرده
 authRouter.post('/start', async (req, res) => {
-  const phone = normPhone(req.body?.phone || ''), nid = normNationalId(req.body?.nationalId || '');
+  const phone = normPhone(req.body?.phone || ''), password = String(req.body?.password || '').slice(0, 200);
   if (!phone) return res.status(400).json({ error: 'شماره همراه را به شکل ۰۹xxxxxxxxx وارد کنید.' });
-  if (!nid) return res.status(400).json({ error: 'کد ملی معتبر نیست (۱۰ رقم).' });
-  const u = (await q('SELECT id, name, role, phone, national_id, password_hash, active FROM users WHERE phone=$1', [phone])).rows[0];
-  if (!u || !u.active || !safeEq(u.national_id, nid)) { recordFail(req.ip, 'start'); audit('start_failed', { ip: req.ip }); return res.status(401).json({ error: GENERIC }); }
-  // ورود مستقیم (LOGIN_MODE=direct): شماره + کد ملیِ کاربر تعریف‌شده کافی است؛ بدون پیامک و رمز
+  if (!password) return res.status(400).json({ error: 'رمز عبور را وارد کنید.' });
+  const u = (await q('SELECT id, name, role, phone, password_hash, active FROM users WHERE phone=$1', [phone])).rows[0];
+  if (u?.active && !u.password_hash) return res.status(400).json({ error: 'برای این حساب هنوز رمز عبور تعریف نشده است؛ از مدیر سامانه بخواهید رمز تعیین کند.' });
+  const ok = await verifyPassword(password, u?.password_hash); // بدون هش هم زمان صرف می‌شود (یکسان‌بودن زمان پاسخ)
+  if (!u || !u.active || !ok) { recordFail(req.ip, 'start'); audit('start_failed', { ip: req.ip }); return res.status(401).json({ error: GENERIC }); }
+  // ورود مستقیم (LOGIN_MODE=direct): شماره + رمز کافی است
   if (config.auth.mode === 'direct') {
     await createSession(res, req, u, 'direct');
     audit('login_ok', { uid: u.id, via: 'direct', ip: req.ip });
@@ -145,7 +148,8 @@ authRouter.post('/start', async (req, res) => {
   }
   const ticket = rand(24);
   tickets.set(ticket, { userId: u.id, phone, hasPassword: !!u.password_hash, exp: Date.now() + TICKET_TTL, tries: 0, otp: null, sentAt: 0 });
-  res.json({ ok: true, ticket, methods: u.password_hash ? ['otp', 'password'] : ['otp'], phoneMasked: phone.slice(0, 4) + '•••' + phone.slice(-4) });
+  // حالت secure: رمز درست بود؛ گام دوم فقط کد پیامکی است
+  res.json({ ok: true, ticket, methods: ['otp'], phoneMasked: phone.slice(0, 4) + '•••' + phone.slice(-4) });
 });
 
 const getTicket = (req, res) => {
@@ -215,7 +219,7 @@ adminRouter.use(async (req, res, next) => {
   next();
 });
 
-const pub = u => ({ id: u.id, name: u.name, phone: u.phone, nationalId: u.national_id, role: u.role, active: u.active, hasPassword: !!u.password_hash, createdAt: u.created_at, lastLoginAt: u.last_login_at, sessions: Number(u.sessions || 0) });
+const pub = u => ({ id: u.id, name: u.name, phone: u.phone, nationalId: u.national_id, role: u.role, active: u.active, voiceAllowed: u.role === 'admin' || !!u.voice_allowed, hasPassword: !!u.password_hash, createdAt: u.created_at, lastLoginAt: u.last_login_at, sessions: Number(u.sessions || 0) });
 
 adminRouter.get('/users', async (req, res) => {
   const s = String(req.query.q || '').trim();
@@ -232,6 +236,8 @@ async function validate(body, id = null) {
   if (body.nationalId !== undefined || !id) { out.national_id = normNationalId(body.nationalId || ''); if (!out.national_id) return { error: 'کد ملی نامعتبر است.' }; }
   if (body.role !== undefined) { if (!['admin', 'user'].includes(body.role)) return { error: 'نقش نامعتبر است.' }; out.role = body.role; }
   if (body.active !== undefined) out.active = !!body.active;
+  if (body.voiceAllowed !== undefined) out.voice_allowed = !!body.voiceAllowed;
+  if (!id && !body.password) return { error: 'رمز عبور برای کاربر جدید الزامی است (ورود با شماره همراه و همین رمز است).' };
   if (body.password) { const p = passwordProblem(body.password); if (p) return { error: p }; out.password_hash = await hashPassword(body.password); }
   if (body.clearPassword) out.password_hash = null;
   for (const [col, label] of [['phone', 'شماره همراه'], ['national_id', 'کد ملی']]) {

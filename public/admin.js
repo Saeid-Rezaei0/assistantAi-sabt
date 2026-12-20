@@ -36,7 +36,7 @@ function render() {
       h('td', 'num', fa(u.nationalId)),
       cell(h('span', 'pill' + (u.role === 'admin' ? ' admin' : ''), u.role === 'admin' ? 'مدیر' : 'کاربر')),
       cell(h('span', 'pill ' + (u.active ? 'on' : 'off'), u.active ? 'فعال' : 'غیرفعال')),
-      h('td', null, u.hasPassword ? 'دارد' : 'فقط پیامک'),
+      h('td', null, (u.hasPassword ? 'رمز دارد' : '⚠️ بدون رمز') + ' · ' + (u.voiceAllowed ? 'صوتی ✓' : 'بدون صوتی')),
       h('td', 'hide-sm small muted', when(u.lastLoginAt) + (u.sessions ? ` · ${fa(u.sessions)} نشست باز` : '')),
     );
     const acts = h('div', 'row-acts');
@@ -45,7 +45,7 @@ function render() {
     acts.append(btn('حذف', async () => { if (confirm(`کاربر «${u.name || u.phone}» حذف شود؟`)) await act(() => api('DELETE', `/api/admin/users/${u.id}`)); }, 'danger'));
     tr.append(cell(acts));
     // برچسب ستون‌ها برای نمای کارتی گوشی
-    ['نام', 'شماره همراه', 'کد ملی', 'نقش', 'وضعیت', 'رمز', 'آخرین ورود'].forEach((l, i) => tr.children[i]?.setAttribute('data-label', l));
+    ['نام', 'شماره همراه', 'کد ملی', 'نقش', 'وضعیت', 'رمز / صوتی', 'آخرین ورود'].forEach((l, i) => tr.children[i]?.setAttribute('data-label', l));
     tb.append(tr);
   }
 }
@@ -60,24 +60,28 @@ function openForm(u = null) {
   $('dlgTitle').textContent = u ? `ویرایش ${u.name || fa(u.phone)}` : 'کاربر جدید';
   F().name.value = u?.name || ''; F().phone.value = u?.phone || ''; F().nationalId.value = u?.nationalId || '';
   F().role.value = u?.role || 'user'; F().active.checked = u ? u.active : true;
-  F().password.value = ''; F().clearPassword.checked = false;
-  $('clearRow').hidden = !u?.hasPassword;
-  $('pwHint').textContent = u?.hasPassword ? '(خالی = رمز فعلی بماند)' : '(اختیاری — بدون رمز، کاربر فقط با کد پیامکی وارد می‌شود)';
+  F().voiceAllowed.checked = u ? u.voiceAllowed : false; // پیش‌فرض: بدون گفتگوی صوتی
+  F().password.value = '';
+  F().password.required = !u?.hasPassword;
+  $('pwHint').textContent = u?.hasPassword ? '(خالی = رمز فعلی بماند)' : '(الزامی — کاربر با شماره همراه و همین رمز وارد می‌شود)';
+  syncVoiceRow();
   $('formErr').textContent = '';
   $('dlg').hidden = false; F().name.focus();
 }
 const closeForm = () => { $('dlg').hidden = true; editing = null; };
 $('uform').onsubmit = async e => {
   e.preventDefault();
-  const body = { name: F().name.value, phone: en(F().phone.value), nationalId: en(F().nationalId.value), role: F().role.value, active: F().active.checked };
+  const body = { name: F().name.value, phone: en(F().phone.value), nationalId: en(F().nationalId.value), role: F().role.value, active: F().active.checked, voiceAllowed: F().voiceAllowed.checked };
   if (F().password.value) body.password = F().password.value;
-  if (F().clearPassword.checked && !F().password.value) body.clearPassword = true;
   try {
     await api(editing ? 'PUT' : 'POST', editing ? `/api/admin/users/${editing.id}` : '/api/admin/users', body);
     closeForm(); load();
   } catch (err) { $('formErr').textContent = err.message; }
 };
 for (const n of ['phone', 'nationalId']) F()[n].addEventListener('input', e => { e.target.value = en(e.target.value).replace(/[^\d]/g, ''); });
+// مدیر همیشه گفتگوی صوتی دارد؛ گزینه فقط برای کاربر عادی
+function syncVoiceRow() { const admin = F().role.value === 'admin'; $('voiceRow').hidden = admin; if (admin) F().voiceAllowed.checked = true; }
+F().role.addEventListener('change', () => { if (F().role.value === 'user') F().voiceAllowed.checked = false; syncVoiceRow(); });
 $('addBtn').onclick = () => openForm();
 $('dlgClose').onclick = $('cancel').onclick = closeForm;
 $('dlg').onclick = e => { if (e.target === $('dlg')) closeForm(); };

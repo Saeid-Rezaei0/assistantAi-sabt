@@ -42,14 +42,14 @@
       <label>کد ملی<input class="field ltr" name="nationalId" inputmode="numeric" placeholder="۱۰ رقم" required></label>
       <label>نقش<select class="field" name="role"><option value="user">کاربر</option><option value="admin">مدیر</option></select></label>
       <label class="chk"><input type="checkbox" name="active" checked> حساب فعال است</label>
-      <label class="full">رمز عبور <span class="small" id="pwHint">(اختیاری — بدون رمز، کاربر فقط با کد پیامکی وارد می‌شود)</span>
+      <label class="chk full" id="voiceRow"><input type="checkbox" name="voiceAllowed"> اجازه‌ی گفتگوی صوتی (میکروفون و خواندن پاسخ با صدا)</label>
+      <label class="full">رمز عبور ورود <span class="small" id="pwHint">(الزامی — کاربر با شماره همراه و همین رمز وارد می‌شود)</span>
         <input class="field" name="password" type="password" autocomplete="new-password" minlength="6" placeholder="حداقل ۶ نویسه"></label>
-      <label class="chk full" id="clearRow" hidden><input type="checkbox" name="clearPassword"> حذف رمز فعلی (فقط ورود با کد پیامکی)</label>
       <p class="err full" id="formErr"></p>
       <div class="acts"><button class="btn" type="submit">ذخیره</button><button class="btn ghost" type="button" id="cancel">انصراف</button></div>
     </form>
   </div>
 </div>
-<script src="admin.js?v=4"></script>
+<script src="admin.js?v=5"></script>
 </body>
 </html>

@@ -66,6 +66,8 @@ export async function initAuthDb() {
     role text NOT NULL DEFAULT 'user' CHECK (role IN ('admin','user')),
     password_hash text, active boolean NOT NULL DEFAULT true,
     created_at timestamptz DEFAULT now(), last_login_at timestamptz)`);
+  // اجازه‌ی گفتگوی صوتی: پیش‌فرض خاموش؛ مدیر برای هر کاربر تعیین می‌کند (مدیرها همیشه دارند)
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS voice_allowed boolean NOT NULL DEFAULT false`);
   await q(`CREATE TABLE IF NOT EXISTS sessions (
     token_hash text PRIMARY KEY, user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at timestamptz NOT NULL, created_at timestamptz DEFAULT now(), ip text, via text)`);

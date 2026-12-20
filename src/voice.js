@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { config } from './config.js';
 import { q } from './db.js';
-import { currentUser } from './auth.js';
+import { currentUser, canVoice } from './auth.js';
 import { piperAvailable, piperSynthesize, piperVoices } from './piper.js';
 import { caseNames } from './cases/store.js';
 
@@ -132,6 +132,8 @@ voiceRouter.use(async (req, res, next) => {
   h.push(now); hits.set(k, h); next();
 });
 voiceRouter.use((req, res, next) => voiceApiOn() || (req.path === '/tts' && installedVoices().length) ? next() : res.status(503).json({ error: 'گفتار API خاموش است' }));
+// گفتگوی صوتی فقط برای مدیر و کاربرانی که مدیر اجازه داده
+voiceRouter.use(async (req, res, next) => (canVoice(await currentUser(req).catch(() => null)) ? next() : res.status(403).json({ error: 'گفتگوی صوتی برای حساب شما فعال نیست.' })));
 
 // ---------- متن به گفتار ----------
 // GET تا عنصر <audio> صدا را همان‌طور که می‌رسد پخش کند (شروع پخش حدود ۱ ثانیه، نه پس از تولید کامل)

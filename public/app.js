@@ -584,8 +584,15 @@ const rate = () => +$('rateSel').value || 1;
 const note = text => { addMsg(tab, 'bot').textContent = text; };
 
 try { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => {}); } catch {} // فهرست صداهای مرورگر زودتر بارگذاری شود
+const voiceAllowed = () => meta?.voice?.allowed !== false;
 function initVoiceSettings() {
   const v = meta?.voice;
+  if (!voiceAllowed()) { // مدیر اجازه‌ی گفتگوی صوتی نداده: همه‌ی امکانات صوتی پنهان و خاموش
+    for (const id of ['micBtn', 'liveBtn']) $(id).hidden = true;
+    for (const id of ['speakChk', 'voiceSel', 'sttSel', 'rateSel', 'bargeChk']) { const l = $(id).closest('label'); if (l) l.hidden = true; }
+    $('speakChk').checked = false;
+    return;
+  }
   $('voiceSel').replaceChildren();
   for (const o of v?.voices?.length ? v.voices : [{ id: 'auto', label: 'سخنگو هوش مصنوعی' }]) {
     $('voiceSel').append(new Option(o.label, o.id));
@@ -631,7 +638,7 @@ function haltAudio() {
 function stopSpeaking() { sayTok++; haltAudio(); }
 async function speak(text) {
   text = String(text || '').trim(); // متن همان‌طور به صدا داده می‌شود (اصلاح تلفظ فقط برای صدای سرور و در خود سرور انجام می‌شود)
-  if (!text) return;
+  if (!text || !voiceAllowed()) return;
   haltAudio();
   const tok = ++sayTok;
   lastSpoken = text;

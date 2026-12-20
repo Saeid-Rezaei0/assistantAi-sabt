@@ -1,6 +1,6 @@
 // سرور HTTP: صفحه‌ی دستیار، API پرسش و پاسخ، متن کامل منابع، آمار مصرف، ورود و مدیریت کاربران
 import path from 'node:path';
-import { authRouter, adminRouter, currentUser, seedAdmin, hasUsers } from './auth.js';
+import { authRouter, adminRouter, currentUser, seedAdmin, hasUsers, canVoice } from './auth.js';
 import express from 'express';
 import { config, hasAI, ROOT } from './config.js';
 import { pool, q } from './db.js';
@@ -116,7 +116,7 @@ app.get('/api/meta', async (req, res) => {
   res.json({
     ai: hasAI(), auth: config.auth.enabled, user: u ? { name: u.name, role: u.role, phone: u.phone.slice(0, 4) + '•••' + u.phone.slice(-4) } : null, model: config.ai.answerModel, embedModel: config.ai.embedModel, index: idx, docs, methods: METHODS,
     cases: loadCases().cases.length, sections: allSections().length,
-    voice: { api: voiceApiOn(), stt: config.voice.sttModel, voice: await getDefaultVoice(), canPick: !config.auth.enabled || u?.role === 'admin', voices: installedVoices().map(v => ({ id: v, label: VOICE_LABELS[v] })) },
+    voice: { allowed: canVoice(u), api: voiceApiOn(), stt: config.voice.sttModel, voice: await getDefaultVoice(), canPick: !config.auth.enabled || u?.role === 'admin', voices: installedVoices().map(v => ({ id: v, label: VOICE_LABELS[v] })) },
     steps: Object.fromEntries(Object.entries(STEPS).map(([k, v]) => [k, { label: v.label, short: v.short, phase: v.phase }])), flow: STANDARD_FLOW,
   });
 });
@@ -153,7 +153,7 @@ async function start() {
   if (config.auth.enabled && !(await hasUsers())) console.warn('[auth] هیچ کاربری تعریف نشده: ADMIN_PHONE و ADMIN_NATIONAL_ID (و در صورت تمایل ADMIN_PASSWORD) را در .env بگذارید.');
   console.log(`[auth] ${config.auth.enabled ? 'ورود فعال' : 'ورود خاموش (AUTH=off)'} | پیامک: ${config.auth.smsDev ? 'آزمایشی (کد در لاگ)' : config.auth.faraz.apiKey ? 'فراز اس‌ام‌اس' : 'تنظیم نشده'}`);
   console.log(`[index] ${idx.chunks} chunks, ${idx.vectors} vectors | cases: ${cs.cases.length} | AI: ${hasAI() ? config.ai.answerModel + ' @ ' + config.ai.baseUrl : 'off (set OPENAI_API_KEY)'}`);
-  console.log(`[voice] ${voiceApiOn() ? `STT: ${config.voice.sttModel} · TTS: ${installedVoices().length ? 'امیر (Piper، مدل پروژه‌ی نمونه)' : '⚠️ Piper نصب نیست'}` : 'مرورگر (رایگان)'}`);
+  console.log(`[voice] ${voiceApiOn() ? `STT: ${config.voice.sttModel} · TTS: ${installedVoices().length ? 'سخنگو هوش مصنوعی (ChatGPT gpt-audio، marin)' : '⚠️ OPENAI_API_KEY تنظیم نیست'}` : 'مرورگر (رایگان)'}`);
   // بررسی رایگان در شروع: مدل‌های تنظیم‌شده روی این کلید وجود دارند؟ (مدل ناموجود قبلاً بی‌صدا باعث «نفهمیدن سؤال» می‌شد)
   if (hasAI() && !config.ai.baseUrl.includes('avalai')) fetch(`${config.ai.baseUrl}/models`, { headers: { Authorization: `Bearer ${config.ai.apiKey}` }, signal: AbortSignal.timeout(10000) })
     .then(r => r.json()).then(j => {
